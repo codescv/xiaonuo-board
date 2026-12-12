@@ -209,6 +209,39 @@ interface AppStrings {
     val galleryCreateFileFailed: String
     val galleryWriteFailed: String
 
+    // Agent Feedback
+    val feedbackCardTitle: String
+    val feedbackSubtitleUnset: String
+    val feedbackSubtitleConfiguredTemplate: String // %s = email
+    val feedbackOpenButton: String
+    val feedbackDialogTitle: String
+    val feedbackSubjectPreviewTemplate: String // %s = subject
+    val feedbackEmailLabel: String
+    val feedbackEmailInvalid: String
+    val feedbackEmailSaved: String
+    val feedbackEmailCleared: String
+    val feedbackSaveEmailButton: String
+    val feedbackSummaryLabel: String
+    val feedbackSummaryPlaceholder: String
+    val feedbackDetailsLabel: String
+    val feedbackDetailsPlaceholder: String
+    val feedbackContentRequired: String
+    val feedbackAddImage: String
+    val feedbackChangeImage: String
+    val feedbackRemoveImage: String
+    val feedbackIncludeLogsTitle: String
+    val feedbackIncludeLogsDesc: String
+    val feedbackToggleOn: String
+    val feedbackToggleOff: String
+    val feedbackSendButton: String
+    val feedbackSending: String
+    val feedbackChooserTitle: String
+    val feedbackNoEmailApp: String
+    val feedbackImageAttachFailed: String
+    val feedbackLogAttachFailed: String
+    val feedbackDefaultSummary: String
+    val feedbackImageOnlySummary: String
+
     // BOOX / E-Ink Bridge & Raw Drawing
     val einkModeNormal: String
     val einkModeRegal: String
@@ -384,6 +417,8 @@ interface AppStrings {
     fun settingsDiagShareOk(entries: Int, location: String): String = String.format(language.toLocale(), settingsDiagShareOkTemplate, entries, location)
     fun settingsDiagShareLaunchFailed(msg: String?): String = String.format(language.toLocale(), settingsDiagShareLaunchFailedTemplate, msg.orEmpty())
     fun settingsDiagShareFailed(msg: String?): String = String.format(language.toLocale(), settingsDiagShareFailedTemplate, msg.orEmpty())
+    fun feedbackSubtitleConfigured(email: String): String = String.format(language.toLocale(), feedbackSubtitleConfiguredTemplate, email)
+    fun feedbackSubjectPreview(subject: String): String = String.format(language.toLocale(), feedbackSubjectPreviewTemplate, subject)
     fun booxStatusNotBoox(manufacturer: String, model: String): String =
         String.format(language.toLocale(), booxStatusNotBooxTemplate, manufacturer, model)
     fun booxStatusSdkDisabled(model: String): String = String.format(language.toLocale(), booxStatusSdkDisabledTemplate, model)
@@ -647,6 +682,38 @@ override val language = ResolvedLanguage.ZH
     override val diagShareChooserTitle = "分享诊断日志"
     override val galleryCreateFileFailed = "无法创建相册文件"
     override val galleryWriteFailed = "无法写入相册"
+
+    override val feedbackCardTitle = "反馈给 Agent"
+    override val feedbackSubtitleUnset = "设置 Agent 反馈邮箱后，可一键发送反馈与最近诊断日志。"
+    override val feedbackSubtitleConfiguredTemplate = "接收邮箱：%s"
+    override val feedbackOpenButton = "✉️ 发送反馈给 Agent"
+    override val feedbackDialogTitle = "发送反馈给 Agent"
+    override val feedbackSubjectPreviewTemplate = "邮件主题：%s"
+    override val feedbackEmailLabel = "Agent 反馈邮箱（仅保存在本机）"
+    override val feedbackEmailInvalid = "请输入有效的邮箱地址"
+    override val feedbackEmailSaved = "✓ 反馈邮箱已保存"
+    override val feedbackEmailCleared = "✓ 已清空反馈邮箱"
+    override val feedbackSaveEmailButton = "保存邮箱"
+    override val feedbackSummaryLabel = "标题（选填）"
+    override val feedbackSummaryPlaceholder = "简要描述问题或需求"
+    override val feedbackDetailsLabel = "问题描述"
+    override val feedbackDetailsPlaceholder = "复现步骤或期望效果"
+    override val feedbackContentRequired = "请至少填写标题、问题描述或增加一张图片"
+    override val feedbackAddImage = "📷 增加图片（选填）"
+    override val feedbackChangeImage = "📷 更换图片"
+    override val feedbackRemoveImage = "移除"
+    override val feedbackIncludeLogsTitle = "附带最近约 10 分钟诊断日志"
+    override val feedbackIncludeLogsDesc = "自动附带脱敏后的运行日志与最近异常记录（不含画作与密钥）"
+    override val feedbackToggleOn = "已开启"
+    override val feedbackToggleOff = "已关闭"
+    override val feedbackSendButton = "发送反馈"
+    override val feedbackSending = "正在准备反馈…"
+    override val feedbackChooserTitle = "选择邮件应用"
+    override val feedbackNoEmailApp = "未找到可用的邮件应用"
+    override val feedbackImageAttachFailed = "无法读取或附加所选图片"
+    override val feedbackLogAttachFailed = "无法生成诊断日志附件"
+    override val feedbackDefaultSummary = "问题反馈"
+    override val feedbackImageOnlySummary = "图片反馈"
 
     override val einkModeNormal = "标准"
     override val einkModeRegal = "REGAL 清晰"
@@ -977,6 +1044,38 @@ override val language = ResolvedLanguage.EN
     override val galleryCreateFileFailed = "Unable to create gallery image file"
     override val galleryWriteFailed = "Unable to write to gallery"
 
+    override val feedbackCardTitle = "Agent Feedback"
+    override val feedbackSubtitleUnset = "Set your Agent feedback email to send feedback and recent diagnostic logs in one tap."
+    override val feedbackSubtitleConfiguredTemplate = "Recipient: %s"
+    override val feedbackOpenButton = "✉️ Send Feedback"
+    override val feedbackDialogTitle = "Send Feedback to Agent"
+    override val feedbackSubjectPreviewTemplate = "Subject: %s"
+    override val feedbackEmailLabel = "Agent Feedback Email (stored locally only)"
+    override val feedbackEmailInvalid = "Please enter a valid email address"
+    override val feedbackEmailSaved = "✓ Feedback email saved"
+    override val feedbackEmailCleared = "✓ Feedback email cleared"
+    override val feedbackSaveEmailButton = "Save Email"
+    override val feedbackSummaryLabel = "Title (optional)"
+    override val feedbackSummaryPlaceholder = "Brief summary of issue or request"
+    override val feedbackDetailsLabel = "Details"
+    override val feedbackDetailsPlaceholder = "Steps to reproduce or expected behavior"
+    override val feedbackContentRequired = "Please enter a title, details, or add an image"
+    override val feedbackAddImage = "📷 Add Image (optional)"
+    override val feedbackChangeImage = "📷 Change Image"
+    override val feedbackRemoveImage = "Remove"
+    override val feedbackIncludeLogsTitle = "Attach recent ~10 min diagnostic logs"
+    override val feedbackIncludeLogsDesc = "Includes redacted runtime logs and recent crash info (no artwork or API keys)"
+    override val feedbackToggleOn = "ON"
+    override val feedbackToggleOff = "OFF"
+    override val feedbackSendButton = "Send Feedback"
+    override val feedbackSending = "Preparing feedback…"
+    override val feedbackChooserTitle = "Choose email app"
+    override val feedbackNoEmailApp = "No email app found on this device"
+    override val feedbackImageAttachFailed = "Unable to read or attach the selected image"
+    override val feedbackLogAttachFailed = "Unable to prepare diagnostic log attachment"
+    override val feedbackDefaultSummary = "Feedback"
+    override val feedbackImageOnlySummary = "Screenshot feedback"
+
     override val einkModeNormal = "Normal"
     override val einkModeRegal = "REGAL Crisp"
     override val einkModeFast = "Fast"
@@ -1305,6 +1404,38 @@ override val language = ResolvedLanguage.JA
     override val diagShareChooserTitle = "診断ログを共有"
     override val galleryCreateFileFailed = "ギャラリーファイルを作成できませんでした"
     override val galleryWriteFailed = "ギャラリーに書き込めませんでした"
+
+    override val feedbackCardTitle = "Agent フィードバック"
+    override val feedbackSubtitleUnset = "Agent フィードバック用メールを設定すると、フィードバックと直近の診断ログをワンタップで送信できます。"
+    override val feedbackSubtitleConfiguredTemplate = "送信先：%s"
+    override val feedbackOpenButton = "✉️ フィードバックを送信"
+    override val feedbackDialogTitle = "Agent にフィードバックを送信"
+    override val feedbackSubjectPreviewTemplate = "件名：%s"
+    override val feedbackEmailLabel = "Agent フィードバック用メール（端末内のみに保存）"
+    override val feedbackEmailInvalid = "有効なメールアドレスを入力してください"
+    override val feedbackEmailSaved = "✓ フィードバック用メールを保存しました"
+    override val feedbackEmailCleared = "✓ フィードバック用メールを削除しました"
+    override val feedbackSaveEmailButton = "メールを保存"
+    override val feedbackSummaryLabel = "タイトル（任意）"
+    override val feedbackSummaryPlaceholder = "不具合や要望の簡潔な説明"
+    override val feedbackDetailsLabel = "問題の詳細"
+    override val feedbackDetailsPlaceholder = "再現手順や期待する動作"
+    override val feedbackContentRequired = "タイトル、詳細、または画像のいずれかを入力してください"
+    override val feedbackAddImage = "📷 画像を追加（任意）"
+    override val feedbackChangeImage = "📷 画像を変更"
+    override val feedbackRemoveImage = "削除"
+    override val feedbackIncludeLogsTitle = "直近約 10 分間の診断ログを添付"
+    override val feedbackIncludeLogsDesc = "秘匿化された動作ログと直近のクラッシュ情報を添付します（作品やキーは含みません）"
+    override val feedbackToggleOn = "オン"
+    override val feedbackToggleOff = "オフ"
+    override val feedbackSendButton = "フィードバックを送信"
+    override val feedbackSending = "フィードバックを準備中…"
+    override val feedbackChooserTitle = "メールアプリを選択"
+    override val feedbackNoEmailApp = "この端末にメールアプリが見つかりません"
+    override val feedbackImageAttachFailed = "選択した画像を読み込めませんでした"
+    override val feedbackLogAttachFailed = "診断ログの添付ファイルを作成できませんでした"
+    override val feedbackDefaultSummary = "フィードバック"
+    override val feedbackImageOnlySummary = "画像フィードバック"
 
     override val einkModeNormal = "標準"
     override val einkModeRegal = "REGAL くっきり"

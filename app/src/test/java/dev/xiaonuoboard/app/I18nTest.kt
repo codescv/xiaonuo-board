@@ -36,7 +36,7 @@ class I18nTest {
 
     /** Technical proper nouns / identifiers permitted alongside CJK/Kana in localized UI strings. */
     private val allowedAsciiTokens = setOf(
-        "AI", "BOOX", "Onyx", "REGAL", "EPD", "TouchHelper", "Gemini", "GitHub", "OTA",
+        "AI", "Agent", "BOOX", "Onyx", "REGAL", "EPD", "TouchHelper", "Gemini", "GitHub", "OTA",
         "PNG", "APK", "SDK", "API", "Key", "Base", "URL", "SHA-256", "SHA", "HTTP",
         "Android", "Releases", "1-bit", "bit", "arm64", "https", "candidates",
         "gemini-xxx-image", "gemini", "xxx", "image", "v", "A", "Z", "Aa", "Bb", "Cc", "Dd", "Ee",
@@ -94,6 +94,11 @@ class I18nTest {
         // Invalid / unknown stored value degrades gracefully to SYSTEM.
         prefs.edit().putString("ui_language", "xx-invalid").apply()
         assertEquals(AppLanguage.SYSTEM, SettingsStore(prefs).current.language)
+
+        // Agent feedback email defaults to empty string and persists trimmed across reloads.
+        assertEquals("", store1.current.agentFeedbackEmail)
+        store1.update { it.copy(agentFeedbackEmail = "  agent@example.com  ") }
+        assertEquals("agent@example.com", SettingsStore(prefs).current.agentFeedbackEmail)
     }
 
     @Test
@@ -146,6 +151,8 @@ class I18nTest {
             assertTrue(pack.otaDownloadingPct("v1.1.9", 42, "5.2", "/ 12.3 MB", " · 512 KB/s").isNotBlank())
             assertTrue(pack.otaDownloadingNoPct("v1.1.9", "5.2", "MB", "").isNotBlank())
             assertTrue(pack.updateApkDowngrade(10L, 11L).isNotBlank())
+            assertTrue(pack.feedbackSubtitleConfigured("agent@example.com").contains("agent@example.com"))
+            assertTrue(pack.feedbackSubjectPreview("xiaonuo-board: [v1.1.18] test").contains("xiaonuo-board: [v1.1.18] test"))
             assertTrue(OnyxEinkBridge.statusText(pack).contains("BOOX"))
         }
     }

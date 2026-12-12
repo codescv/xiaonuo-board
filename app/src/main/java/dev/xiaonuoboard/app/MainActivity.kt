@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
+import dev.xiaonuoboard.app.data.CrashLogRecorder
+import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.eink.OnyxEinkBridge
 import dev.xiaonuoboard.app.i18n.AppI18n
@@ -51,9 +53,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLogRecorder.install(applicationContext, DiagLog.ringBuffer())
         // Sync saved UI language & BOOX SDK mode before init/canvas creation.
         AppI18n.setLanguage(container.settings.current.language)
         OnyxEinkBridge.setSdkMode(container.settings.current.booxSdkMode)
+        DiagLog.log(DiagLog.APP) {
+            "launch v=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) lang=${container.settings.current.language.storageKey}"
+        }
         // BOOX only (no-op elsewhere): hidden-API exemption + Onyx SDK init + EPD / stylus probe,
         // before any canvas creates a TouchHelper.
         OnyxEinkBridge.init(this)

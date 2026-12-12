@@ -1,5 +1,7 @@
 package dev.xiaonuoboard.app.ai
 
+import dev.xiaonuoboard.app.data.DiagnosticLogRedactor
+import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.i18n.AppI18n
 import dev.xiaonuoboard.app.i18n.AppStrings
 import kotlinx.serialization.json.Json
@@ -112,19 +114,44 @@ class GeminiImageClient(
     fun generate(prompt: String, images: List<InlineImage> = emptyList(), aspectRatio: String? = "3:4"): GeminiResult {
         val s = AppI18n.strings()
         val cfg = configProvider()
-        if (cfg.apiKey.isBlank()) throw GeminiException(s.geminiMissingApiKeySettings)
-        val request = buildRequest(cfg, cfg.generateContentUrl(), s) {
-            post(buildRequestBody(prompt, images, aspectRatio).toRequestBody(JSON_MEDIA))
+        val model = cfg.normalizedModel
+        val host = sanitizedHost(cfg.normalizedBaseUrl)
+        if (cfg.apiKey.isBlank()) {
+            DiagLog.log(DiagLog.AI) { "generate err model=$model reason=missing_api_key" }
+            throw GeminiException(s.geminiMissingApiKeySettings)
+        }
+        val started = System.nanoTime()
+        DiagLog.log(DiagLog.AI) { "generate start model=$model host=$host inputs=${images.size} aspect=${aspectRatio ?: "none"}" }
+        val request = try {
+            buildRequest(cfg, cfg.generateContentUrl(), s) {
+                post(buildRequestBody(prompt, images, aspectRatio).toRequestBody(JSON_MEDIA))
+            }
+        } catch (e: GeminiException) {
+            DiagLog.log(DiagLog.AI) { "generate build_err model=$model err=${safeDiagError(e.message)}" }
+            throw e
         }
         val response = try {
             http.newCall(request).execute()
         } catch (e: IOException) {
+            DiagLog.log(DiagLog.AI) { "generate net_err model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
             throw GeminiException(s.geminiNetworkFailed(e.message), cause = e)
         }
         response.use { resp ->
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw GeminiException(errorMessage(resp.code, text, s), resp.code)
-            return parseResponse(text, s)
+            if (!resp.isSuccessful) {
+                DiagLog.log(DiagLog.AI) { "generate http_err model=$model code=${resp.code} dur=${DiagLog.ms(System.nanoTime() - started)}ms" }
+                throw GeminiException(errorMessage(resp.code, text, s), resp.code)
+            }
+            return try {
+                parseResponse(text, s).also { res ->
+                    DiagLog.log(DiagLog.AI) {
+                        "generate ok model=$model images=${res.images.size} textLen=${res.text.length} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                    }
+                }
+            } catch (e: GeminiException) {
+                DiagLog.log(DiagLog.AI) { "generate parse_err model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
+                throw e
+            }
         }
     }
 
@@ -169,20 +196,37 @@ class GeminiImageClient(
      */
     fun testConnectivity(s: AppStrings = AppI18n.strings()): String {
         val cfg = configProvider()
-        if (cfg.apiKey.isBlank()) throw GeminiException(s.geminiMissingApiKeyShort)
-        val request = buildRequest(cfg, "${cfg.normalizedBaseUrl}/v1beta/models/${cfg.normalizedModel}", s) { get() }
+        val model = cfg.normalizedModel
+        val host = sanitizedHost(cfg.normalizedBaseUrl)
+        if (cfg.apiKey.isBlank()) {
+            DiagLog.log(DiagLog.AI) { "ping err model=$model reason=missing_api_key" }
+            throw GeminiException(s.geminiMissingApiKeyShort)
+        }
+        val started = System.nanoTime()
+        DiagLog.log(DiagLog.AI) { "ping start model=$model host=$host" }
+        val request = try {
+            buildRequest(cfg, "${cfg.normalizedBaseUrl}/v1beta/models/$model", s) { get() }
+        } catch (e: GeminiException) {
+            DiagLog.log(DiagLog.AI) { "ping build_err model=$model err=${safeDiagError(e.message)}" }
+            throw e
+        }
         val response = try {
             http.newCall(request).execute()
         } catch (e: IOException) {
+            DiagLog.log(DiagLog.AI) { "ping net_err model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
             throw GeminiException(s.geminiNetworkFailed(e.message), cause = e)
         }
         response.use { resp ->
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw GeminiException(errorMessage(resp.code, text, s), resp.code)
+            if (!resp.isSuccessful) {
+                DiagLog.log(DiagLog.AI) { "ping http_err model=$model code=${resp.code} dur=${DiagLog.ms(System.nanoTime() - started)}ms" }
+                throw GeminiException(errorMessage(resp.code, text, s), resp.code)
+            }
             val name = runCatching {
                 json.parseToJsonElement(text).jsonObject["displayName"]?.jsonPrimitive?.contentOrNull
             }.getOrNull()
-            return s.geminiConnectSuccess(name ?: cfg.normalizedModel)
+            DiagLog.log(DiagLog.AI) { "ping ok model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms" }
+            return s.geminiConnectSuccess(name ?: model)
         }
     }
 
@@ -218,6 +262,12 @@ class GeminiImageClient(
         val sep = if (s.language == dev.xiaonuoboard.app.i18n.ResolvedLanguage.EN) ": " else "："
         return "$hint (HTTP $code)" + (detail?.let { "$sep$it" } ?: "")
     }
+
+    private fun sanitizedHost(baseUrl: String): String =
+        baseUrl.toHttpUrlOrNull()?.host ?: "invalid-url"
+
+    private fun safeDiagError(raw: String?): String =
+        DiagnosticLogRedactor.sanitizeAndRedactMessage(raw.orEmpty(), maxChars = 200)
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()

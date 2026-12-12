@@ -64,6 +64,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
     var showKey by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var importStatus by remember { mutableStateOf<String?>(null) }
+    var showFeedbackDialog by remember { mutableStateOf(false) }
 
     fun persist() = container.settings.update {
         it.copy(apiKey = apiKey.trim(), baseUrl = baseUrl.trim().ifBlank { GeminiModels.DEFAULT_BASE_URL })
@@ -221,7 +222,41 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
             }
         }
 
+        AgentFeedbackCard(
+            configuredEmail = settings.agentFeedbackEmail,
+            onOpen = { showFeedbackDialog = true },
+        )
+
         OtaUpdateCard(container)
+    }
+
+    if (showFeedbackDialog) {
+        AgentFeedbackDialog(
+            container = container,
+            initialEmail = settings.agentFeedbackEmail,
+            onEmailSaved = { email -> container.settings.update { it.copy(agentFeedbackEmail = email) } },
+            onDismiss = { showFeedbackDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun AgentFeedbackCard(configuredEmail: String, onOpen: () -> Unit) {
+    val s = LocalAppStrings.current
+    EinkCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(s.feedbackCardTitle, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                text = if (configuredEmail.isBlank()) {
+                    s.feedbackSubtitleUnset
+                } else {
+                    s.feedbackSubtitleConfigured(configuredEmail)
+                },
+                fontSize = 14.sp,
+                color = Eink.Muted,
+            )
+            EinkButton(s.feedbackOpenButton, Modifier.fillMaxWidth()) { onOpen() }
+        }
     }
 }
 

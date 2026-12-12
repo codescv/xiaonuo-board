@@ -11,7 +11,9 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import dev.xiaonuoboard.app.BuildConfig
+import dev.xiaonuoboard.app.data.DiagnosticLogRedactor
 import dev.xiaonuoboard.app.data.SettingsStore
+import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.i18n.AppI18n
 import dev.xiaonuoboard.app.i18n.AppStrings
 import kotlinx.coroutines.CoroutineScope
@@ -157,6 +159,7 @@ class UpdateManager(
         val token = CancelToken()
         activeCancelToken = token
         if (force) _state.value = UpdateUiState.Checking
+        DiagLog.log(DiagLog.UPDATE) { "check start force=$force current=${BuildConfig.VERSION_NAME}" }
 
         activeJob = scope.launch {
             withContext(Dispatchers.IO) { purgeStaleCachedApks() }
@@ -170,6 +173,7 @@ class UpdateManager(
                 if (result.updateAvailable) {
                     val asset = result.apk
                     if (asset == null) {
+                        DiagLog.log(DiagLog.UPDATE) { "check no_asset tag=${result.latest.tagName}" }
                         if (force) {
                             _state.value = UpdateUiState.Error(
                                 code = UpdateErrorCode.NO_ASSET,
@@ -187,22 +191,28 @@ class UpdateManager(
                                 }.getOrDefault(false)) &&
                                 runCatching { ApkValidator.validate(appContext, cached) }.isSuccess
                         }
+                        DiagLog.log(DiagLog.UPDATE) { "check available tag=${result.latest.tagName} cached=$cachedOk" }
                         _state.value = if (cachedOk) {
                             UpdateUiState.Ready(result.latest, cached)
                         } else {
                             UpdateUiState.Available(result.latest, asset, expectedSha)
                         }
                     }
-                } else if (force) {
-                    _state.value = UpdateUiState.UpToDate(now)
+                } else {
+                    DiagLog.log(DiagLog.UPDATE) { "check up_to_date current=${BuildConfig.VERSION_NAME} latest=${result.latest.tagName}" }
+                    if (force) {
+                        _state.value = UpdateUiState.UpToDate(now)
+                    }
                 }
             } catch (e: UpdateException) {
+                DiagLog.log(DiagLog.UPDATE) { "check err code=${e.code} http=${e.httpStatus ?: "-"}" }
                 if (e.code == UpdateErrorCode.CANCELLED) {
                     _state.value = UpdateUiState.Idle
                 } else if (force || _state.value !is UpdateUiState.Idle) {
                     _state.value = UpdateUiState.Error(e.code, friendlyMessage(e))
                 }
             } catch (e: Exception) {
+                DiagLog.log(DiagLog.UPDATE) { "check err ${DiagnosticLogRedactor.sanitizeAndRedactMessage(e.message.orEmpty(), 160)}" }
                 if (force) {
                     _state.value = UpdateUiState.Error(UpdateErrorCode.NETWORK, e.message ?: AppI18n.strings().updateCheckFailed)
                 }
@@ -221,6 +231,7 @@ class UpdateManager(
 
         activeJob = scope.launch {
             val startedMs = System.currentTimeMillis()
+            DiagLog.log(DiagLog.UPDATE) { "download start tag=${release.tagName} size=${asset.size}" }
             _state.value = UpdateUiState.Downloading(release, asset, 0L, asset.size, 0L)
             try {
                 val verifiedFile = withContext(Dispatchers.IO) {
@@ -240,10 +251,12 @@ class UpdateManager(
                         },
                     )
                 }
+                DiagLog.log(DiagLog.UPDATE) { "download ready tag=${release.tagName} bytes=${verifiedFile.length()}" }
                 _state.value = UpdateUiState.Ready(release, verifiedFile)
                 onReadyToInstall?.invoke(verifiedFile)
             } catch (e: UpdateException) {
                 dest.delete()
+                DiagLog.log(DiagLog.UPDATE) { "download err tag=${release.tagName} code=${e.code}" }
                 if (e.code == UpdateErrorCode.CANCELLED) {
                     _state.value = UpdateUiState.Available(release, asset, current.expectedSha256)
                 } else {
@@ -255,6 +268,7 @@ class UpdateManager(
                 }
             } catch (e: Exception) {
                 dest.delete()
+                DiagLog.log(DiagLog.UPDATE) { "download err tag=${release.tagName} ${DiagnosticLogRedactor.sanitizeAndRedactMessage(e.message.orEmpty(), 160)}" }
                 _state.value = UpdateUiState.Error(
                     code = UpdateErrorCode.NETWORK,
                     message = e.message ?: AppI18n.strings().updateDownloadFailed,
@@ -281,6 +295,7 @@ class UpdateManager(
             pendingInstallApk = null
             startInstallerActivity(context, ready.apkFile)
         } else {
+            DiagLog.log(DiagLog.UPDATE) { "install needs_unknown_sources_permission" }
             pendingInstallApk = ready.apkFile
             InstallLaunchResult.NeedsUnknownSourcesPermission(
                 Intent(
@@ -315,8 +330,10 @@ class UpdateManager(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            DiagLog.log(DiagLog.UPDATE) { "install launched file=${apkFile.name}" }
             InstallLaunchResult.Launched
         } catch (e: Exception) {
+            DiagLog.log(DiagLog.UPDATE) { "install failed ${DiagnosticLogRedactor.sanitizeAndRedactMessage(e.message.orEmpty(), 160)}" }
             InstallLaunchResult.Failed(e.message ?: s.updateLaunchInstallerFailed)
         }
     }

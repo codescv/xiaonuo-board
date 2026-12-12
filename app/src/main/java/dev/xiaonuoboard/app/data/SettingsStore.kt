@@ -24,6 +24,7 @@ data class AppSettings(
     val stayInsideLines: Boolean = true,
     val ghostUnderlay: Boolean = false,
     val updateLastCheckMs: Long = 0L,
+    val agentFeedbackEmail: String = "",
 ) {
     fun geminiConfig() = GeminiConfig(apiKey, baseUrl, model)
 }
@@ -52,6 +53,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
         stayInsideLines = prefs.getBoolean(K_INSIDE, true),
         ghostUnderlay = prefs.getBoolean(K_GHOST, false),
         updateLastCheckMs = prefs.getLong(K_UPDATE_CHECK, 0L),
+        agentFeedbackEmail = (prefs.getString(K_FEEDBACK_EMAIL, "") ?: "").trim(),
     )
 
     fun update(transform: (AppSettings) -> AppSettings) {
@@ -68,6 +70,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
             .putBoolean(K_INSIDE, s.stayInsideLines)
             .putBoolean(K_GHOST, s.ghostUnderlay)
             .putLong(K_UPDATE_CHECK, s.updateLastCheckMs)
+            .putString(K_FEEDBACK_EMAIL, s.agentFeedbackEmail.trim())
             .apply()
         AppI18n.setLanguage(s.language)
         state.value = s
@@ -85,5 +88,6 @@ class SettingsStore(private val prefs: SharedPreferences) {
         const val K_INSIDE = "stay_inside"
         const val K_GHOST = "ghost_underlay"
         const val K_UPDATE_CHECK = "update_last_check_ms"
+        const val K_FEEDBACK_EMAIL = "agent_feedback_email"
     }
 }
