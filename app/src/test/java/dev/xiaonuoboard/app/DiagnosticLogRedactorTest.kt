@@ -83,12 +83,44 @@ class DiagnosticLogRedactorTest {
             """{"tok":"abcdef123","token":"1234"}""" to """{"tok":"abcd…","token":"…"}""",
             "tok=abcdef123 token=xy access_token=fullsecret" to "tok=abcd… token=… access_token=<redacted>",
             "tok=abcd… token=…" to "tok=abcd… token=…",
+            """token="abcdef123" tok='1234'""" to """token="abcd…" tok='…'""",
         )
         for ((input, expected) in cases) {
             val actual = DiagnosticLogRedactor.redact(input)
             assertEquals("input=$input", expected, actual)
             assertEquals("idempotent for $input", actual, DiagnosticLogRedactor.redact(actual))
         }
+    }
+
+    @Test
+    fun redactsQuotedKvSecretsAndHandlesEscapedNewlinesAndLongValuesWithoutStackOverflow() {
+        // Gate 2 B2: double- and single-quoted KV secret values.
+        val quoted = """password="hunter2q" api_key='akq123' secret: 'scq456' x-api-key="xak789""""
+        val redactedQuoted = DiagnosticLogRedactor.redact(quoted)
+        assertEquals(
+            """password="<redacted>" api_key='<redacted>' secret: '<redacted>' x-api-key="<redacted>"""",
+            redactedQuoted,
+        )
+        assertEquals("idempotent quoted KV", redactedQuoted, DiagnosticLogRedactor.redact(redactedQuoted))
+
+        // Already-escaped \n single-line input defense-in-depth.
+        val escaped = """err\nhttps://u:pw123@dav.example.org\nAuthorization: Bearer abcdef123456\npassword="quotedPw"\ntoken='toksecret99'"""
+        val redactedEsc = DiagnosticLogRedactor.redact(escaped)
+        assertFalse(redactedEsc.contains("pw123"))
+        assertFalse(redactedEsc.contains("abcdef123456"))
+        assertFalse(redactedEsc.contains("quotedPw"))
+        assertFalse(redactedEsc.contains("toksecret99"))
+        assertEquals("idempotent escaped newline", redactedEsc, DiagnosticLogRedactor.redact(redactedEsc))
+
+        // Gate 2 N1: 6k+ char values must not trigger StackOverflowError on desktop JVM.
+        val longSecret = "S".repeat(6_000)
+        val longWifi = "WIFI:T:WPA;S:Net;P:$longSecret;;"
+        val longJson = """{"password":"$longSecret","tok":"$longSecret"}"""
+        val longKv = "password=$longSecret secret='$longSecret'"
+
+        assertEquals("WIFI:T:WPA;S:Net;P:<redacted>;;", DiagnosticLogRedactor.redact(longWifi))
+        assertEquals("""{"password":"<redacted>","tok":"SSSS…"}""", DiagnosticLogRedactor.redact(longJson))
+        assertEquals("password=<redacted> secret='<redacted>'", DiagnosticLogRedactor.redact(longKv))
     }
 
     @Test

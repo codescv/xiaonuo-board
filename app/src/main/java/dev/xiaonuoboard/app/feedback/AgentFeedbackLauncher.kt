@@ -136,28 +136,33 @@ object AgentFeedbackLauncher {
         )
 
         if (includeLogs) {
-            val crashText = CrashLogRecorder.readRecentCrash(CrashLogRecorder.crashFile(context), nowMs)
-            val systemLines = runCatching {
-                logcatReader.readRecent(pid = Process.myPid())
-            }.getOrDefault(emptyList())
-            val reportText = DiagLogExporter.buildRecentFeedbackReport(
-                settings = settings,
-                subject = subject,
-                userTitle = summary,
-                userDetails = details,
-                versionName = BuildConfig.VERSION_NAME,
-                versionCode = BuildConfig.VERSION_CODE,
-                deviceInfo = deviceInfo,
-                ringBuffer = DiagLog.ringBuffer(),
-                stateSnapshot = DiagLog.stateSnapshot(),
-                booxSummary = booxSummary,
-                crashText = crashText,
-                systemLogLines = systemLines,
-                nowMillis = nowMs,
-            )
-            val logAttachment = stageLogAttachment(context, dir, reportText, nowMs)
-                ?: return Result.failure(IOException(strings.feedbackLogAttachFailed))
-            staged += logAttachment
+            runCatching {
+                val crashText = CrashLogRecorder.readRecentCrash(CrashLogRecorder.crashFile(context), nowMs)
+                val systemLines = runCatching {
+                    logcatReader.readRecent(pid = Process.myPid())
+                }.getOrDefault(emptyList())
+                val reportText = DiagLogExporter.buildRecentFeedbackReport(
+                    settings = settings,
+                    subject = subject,
+                    userTitle = summary,
+                    userDetails = details,
+                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    deviceInfo = deviceInfo,
+                    ringBuffer = DiagLog.ringBuffer(),
+                    stateSnapshot = DiagLog.stateSnapshot(),
+                    booxSummary = booxSummary,
+                    crashText = crashText,
+                    systemLogLines = systemLines,
+                    nowMillis = nowMs,
+                )
+                stageLogAttachment(context, dir, reportText, nowMs)
+            }.getOrNull()?.let { logAttachment ->
+                staged += logAttachment
+            } ?: run {
+                // Degrade gracefully: still allow sending feedback without the log file.
+                DiagLog.log(DiagLog.FEEDBACK) { "log staging skipped due to IO error" }
+            }
         }
 
         val metadata = FeedbackMetadata(
