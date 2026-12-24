@@ -33,9 +33,15 @@ data class AppSettings(
  * Parent settings persisted in private SharedPreferences (backup disabled in the manifest).
  * The API key is encrypted at rest with an Android Keystore AES-GCM key ([SecretCipher]).
  */
-class SettingsStore(private val prefs: SharedPreferences) {
+class SettingsStore internal constructor(
+    private val prefs: SharedPreferences,
+    private val encryptSecret: (String) -> String,
+    private val decryptSecret: (String) -> String,
+) {
+    constructor(prefs: SharedPreferences) : this(prefs, SecretCipher::encrypt, SecretCipher::decrypt)
     constructor(context: Context) : this(context.getSharedPreferences("xiaonuo_settings", Context.MODE_PRIVATE))
 
+    private val lock = Any()
     private val state = MutableStateFlow(load().also { AppI18n.setLanguage(it.language) })
     val settings: StateFlow<AppSettings> = state.asStateFlow()
 
@@ -43,7 +49,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
 
     private fun load() = AppSettings(
         language = AppLanguage.fromStorageKey(prefs.getString(K_LANGUAGE, AppLanguage.SYSTEM.storageKey)),
-        apiKey = SecretCipher.decrypt(prefs.getString(K_KEY, "") ?: ""),
+        apiKey = decryptSecret(prefs.getString(K_KEY, "") ?: ""),
         baseUrl = prefs.getString(K_BASE, GeminiModels.DEFAULT_BASE_URL) ?: GeminiModels.DEFAULT_BASE_URL,
         model = prefs.getString(K_MODEL, GeminiModels.DEFAULT) ?: GeminiModels.DEFAULT,
         einkMode = runCatching { EinkMode.valueOf(prefs.getString(K_EINK, EinkMode.REGAL.name)!!) }.getOrDefault(EinkMode.REGAL),
@@ -56,27 +62,32 @@ class SettingsStore(private val prefs: SharedPreferences) {
         agentFeedbackEmail = (prefs.getString(K_FEEDBACK_EMAIL, "") ?: "").trim(),
     )
 
-    fun update(transform: (AppSettings) -> AppSettings) {
-        val s = transform(state.value)
-        prefs.edit()
-            .putString(K_LANGUAGE, s.language.storageKey)
-            .putString(K_KEY, SecretCipher.encrypt(s.apiKey))
-            .putString(K_BASE, s.baseUrl)
-            .putString(K_MODEL, s.model)
-            .putString(K_EINK, s.einkMode.name)
-            .putString(K_BOOX_SDK_MODE, s.booxSdkMode.name)
-            .putBoolean(K_SOUND, s.soundEnabled)
-            .putBoolean(K_STYLUS, s.stylusOnly)
-            .putBoolean(K_INSIDE, s.stayInsideLines)
-            .putBoolean(K_GHOST, s.ghostUnderlay)
-            .putLong(K_UPDATE_CHECK, s.updateLastCheckMs)
-            .putString(K_FEEDBACK_EMAIL, s.agentFeedbackEmail.trim())
-            .apply()
-        AppI18n.setLanguage(s.language)
-        state.value = s
+    fun update(transform: (AppSettings) -> AppSettings) = synchronized(lock) {
+        val prev = state.value
+        val raw = transform(prev)
+        val next = raw.copy(agentFeedbackEmail = raw.agentFeedbackEmail.trim())
+        if (next == prev) return
+
+        val editor = prefs.edit()
+        if (next.language != prev.language) editor.putString(K_LANGUAGE, next.language.storageKey)
+        if (next.apiKey != prev.apiKey) editor.putString(K_KEY, encryptSecret(next.apiKey))
+        if (next.baseUrl != prev.baseUrl) editor.putString(K_BASE, next.baseUrl)
+        if (next.model != prev.model) editor.putString(K_MODEL, next.model)
+        if (next.einkMode != prev.einkMode) editor.putString(K_EINK, next.einkMode.name)
+        if (next.booxSdkMode != prev.booxSdkMode) editor.putString(K_BOOX_SDK_MODE, next.booxSdkMode.name)
+        if (next.soundEnabled != prev.soundEnabled) editor.putBoolean(K_SOUND, next.soundEnabled)
+        if (next.stylusOnly != prev.stylusOnly) editor.putBoolean(K_STYLUS, next.stylusOnly)
+        if (next.stayInsideLines != prev.stayInsideLines) editor.putBoolean(K_INSIDE, next.stayInsideLines)
+        if (next.ghostUnderlay != prev.ghostUnderlay) editor.putBoolean(K_GHOST, next.ghostUnderlay)
+        if (next.updateLastCheckMs != prev.updateLastCheckMs) editor.putLong(K_UPDATE_CHECK, next.updateLastCheckMs)
+        if (next.agentFeedbackEmail != prev.agentFeedbackEmail) editor.putString(K_FEEDBACK_EMAIL, next.agentFeedbackEmail)
+        editor.apply()
+
+        if (next.language != prev.language) AppI18n.setLanguage(next.language)
+        state.value = next
     }
 
-    private companion object {
+    internal companion object {
         const val K_LANGUAGE = "ui_language"
         const val K_KEY = "gemini_api_key"
         const val K_BASE = "gemini_base_url"
@@ -90,4 +101,29 @@ class SettingsStore(private val prefs: SharedPreferences) {
         const val K_UPDATE_CHECK = "update_last_check_ms"
         const val K_FEEDBACK_EMAIL = "agent_feedback_email"
     }
+}
+
+/**
+ * Persists parent-edited Gemini [rawApiKey] / [rawBaseUrl] drafts only when their normalized values
+ * differ from [store]'s current state. Returns `true` when an update was committed.
+ */
+internal fun persistGeminiDraftIfDirty(
+    store: SettingsStore,
+    rawApiKey: String,
+    rawBaseUrl: String,
+): Boolean {
+    val trimmedKey = rawApiKey.trim()
+    val normalizedBaseUrl = rawBaseUrl.trim().ifBlank { GeminiModels.DEFAULT_BASE_URL }
+    val cur = store.current
+    if (trimmedKey == cur.apiKey && normalizedBaseUrl == cur.baseUrl) return false
+    var changed = false
+    store.update { prev ->
+        if (trimmedKey == prev.apiKey && normalizedBaseUrl == prev.baseUrl) {
+            prev
+        } else {
+            changed = true
+            prev.copy(apiKey = trimmedKey, baseUrl = normalizedBaseUrl)
+        }
+    }
+    return changed
 }

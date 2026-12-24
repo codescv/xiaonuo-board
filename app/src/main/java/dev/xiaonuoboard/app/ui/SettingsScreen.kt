@@ -16,11 +16,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +39,7 @@ import dev.xiaonuoboard.app.ai.AiPipeline
 import dev.xiaonuoboard.app.ai.GeminiModels
 import dev.xiaonuoboard.app.data.BitmapIO
 import dev.xiaonuoboard.app.data.DiagLogExporter
+import dev.xiaonuoboard.app.data.persistGeminiDraftIfDirty
 import dev.xiaonuoboard.app.eink.BooxSdkMode
 import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.eink.EinkMode
@@ -66,8 +69,16 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
     var importStatus by remember { mutableStateOf<String?>(null) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
 
-    fun persist() = container.settings.update {
-        it.copy(apiKey = apiKey.trim(), baseUrl = baseUrl.trim().ifBlank { GeminiModels.DEFAULT_BASE_URL })
+    fun persist() {
+        persistGeminiDraftIfDirty(container.settings, apiKey, baseUrl)
+    }
+
+    // Persist dirty API key / Base URL edits on any screen exit (Android/BOOX system Back,
+    // onImported -> replaceTop, or dispose) without adding a BackHandler that could swallow
+    // modal Dialog dismissal (e.g. AgentFeedbackDialog).
+    val latestPersist by rememberUpdatedState<() -> Unit>({ persist() })
+    DisposableEffect(Unit) {
+        onDispose { latestPersist() }
     }
 
     val importDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -88,7 +99,10 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
                     }
                 }
             }
-            page.onSuccess { onImported(it.id) }.onFailure { importStatus = currentStrings.settingsImportFailed(it.message) }
+            page.onSuccess {
+                persist()
+                onImported(it.id)
+            }.onFailure { importStatus = currentStrings.settingsImportFailed(it.message) }
         }
     }
 

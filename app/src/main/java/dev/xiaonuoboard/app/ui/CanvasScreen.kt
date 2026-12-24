@@ -56,6 +56,7 @@ import dev.xiaonuoboard.app.AppContainer
 import dev.xiaonuoboard.app.data.BitmapIO
 import dev.xiaonuoboard.app.data.ColoringPage
 import dev.xiaonuoboard.app.data.GalleryExporter
+import dev.xiaonuoboard.app.data.SaveTickGate
 import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.eink.OnyxEinkBridge
@@ -66,6 +67,7 @@ import dev.xiaonuoboard.app.engine.PaletteExtractor
 import dev.xiaonuoboard.app.engine.Tool
 import dev.xiaonuoboard.app.i18n.LocalAppStrings
 import dev.xiaonuoboard.app.ui.canvas.ColoringCanvasView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -110,6 +112,7 @@ fun CanvasScreen(
     // first = finished loading, second = session (null → failed)
     val loaded by produceState<Pair<Boolean, CanvasSession?>>(false to null, pageId) {
         value = true to withContext(Dispatchers.Default) {
+            initialArtworkId?.let { container.artworkSaver.awaitIdle(it) }
             runCatching { loadSession(container, pageId, initialArtworkId) }.getOrNull()
         }
     }
@@ -147,6 +150,7 @@ fun CanvasScreen(
     /** Bumped on reset so an in-flight save's celebration from before the reset is dropped. */
     var resetCount by remember { mutableIntStateOf(0) }
     val saveTicks = remember { MutableStateFlow(0) }
+    val saveGate = remember(controller) { SaveTickGate() }
     /** An auto-save fired mid-stroke; it is re-queued as soon as that stroke ends. */
     val saveDeferred = remember { AtomicBoolean(false) }
     var canvasView by remember { mutableStateOf<ColoringCanvasView?>(null) }
@@ -194,9 +198,9 @@ fun CanvasScreen(
 
     /**
      * Auto-save. The UI thread only copies the paint IntArray (~2 ms); the progress scan, Bitmap
-     * creation, compositing and PNG encoding run on [AppContainer.appScope] (IO). A save that comes
-     * due while the child is mid-stroke is deferred to the end of that stroke so it never steals
-     * UI-thread time from the pen.
+     * creation, compositing and PNG encoding run serialized per artwork (latest-wins) on
+     * [AppContainer.appScope] (IO). A save that comes due while the child is mid-stroke is
+     * deferred to the end of that stroke so it never steals UI-thread time from the pen.
      */
     fun saveNow(notifyNav: Boolean = true): Job? {
         val view = canvasView ?: return null
@@ -216,37 +220,26 @@ fun CanvasScreen(
             // Never touch navigation while the screen is being disposed (back already popped it).
             if (notifyNav) onArtworkCreated(it)
         }
+        val revision = container.artworks.nextSaveRevision()
+        saveGate.markSnapshotQueued(saveTicks.value)
         val mayCelebrate = notifyNav && !celebrated
         val resetsAtSnapshot = resetCount
         val celebrationText = str.canvasCelebration
-        return ioJobs.track(container.appScope.launch {
+        return ioJobs.track(container.artworkSaver.enqueue(id, revision) {
             val bgT0 = System.nanoTime()
             val progress = controller.progress(pixels)
-            if (mayCelebrate && progress >= 0.9f) {
-                withContext(Dispatchers.Main) {
-                    // The save outlives the screen: only celebrate if this canvas is still showing and
-                    // the page was not cleared since the snapshot.
-                    if (!celebrated && !view.isReleased && resetCount == resetsAtSnapshot) {
-                        celebrated = true
-                        message = celebrationText
-                        container.sound.cheer()
-                    }
-                }
-            }
             var snapshot: Bitmap? = null
             var composite: Bitmap? = null
             var thumb: Bitmap? = null
-            try {
+            val saved = try {
                 snapshot = Bitmap.createBitmap(pixels, controller.width, controller.height, Bitmap.Config.ARGB_8888)
                 composite = BitmapIO.composite(snapshot, s.lineOverlay)
                 thumb = Bitmap.createScaledBitmap(composite, 300, 400, true)
-                container.artworks.save(id, snapshot, thumb, progress)
-                ThumbCache.invalidate("file:${container.artworks.thumbFile(id).absolutePath}")
-                DiagLog.log(DiagLog.SAVE) {
-                    "autosave snapshot(UI)=${DiagLog.ms(snapshotNanos)}ms bgSave=${DiagLog.ms(System.nanoTime() - bgT0)}ms " +
-                        "progress=${"%.2f".format(Locale.US, progress)} final=${!notifyNav}"
-                }
+                container.artworks.save(id, snapshot, thumb, progress, revision = revision)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
+                saveGate.markSaveFailed()
                 DiagLog.log(DiagLog.SAVE, "autosave FAILED: ${e.javaClass.simpleName}: ${e.message}")
                 throw e
             } finally {
@@ -254,6 +247,29 @@ fun CanvasScreen(
                 if (thumb !== composite) thumb?.recycle()
                 composite?.recycle()
                 snapshot?.recycle()
+            }
+            if (saved) {
+                saveGate.markSaveSucceeded()
+                ThumbCache.invalidate("file:${container.artworks.thumbFile(id).absolutePath}")
+                DiagLog.log(DiagLog.SAVE) {
+                    "autosave rev=$revision snapshot(UI)=${DiagLog.ms(snapshotNanos)}ms bgSave=${DiagLog.ms(System.nanoTime() - bgT0)}ms " +
+                        "progress=${"%.2f".format(Locale.US, progress)} final=${!notifyNav}"
+                }
+                if (mayCelebrate && progress >= 0.9f) {
+                    container.appScope.launch(Dispatchers.Main) {
+                        // The save outlives the screen: only celebrate if this canvas is still showing and
+                        // the page was not cleared since the snapshot.
+                        if (!celebrated && !view.isReleased && resetCount == resetsAtSnapshot) {
+                            celebrated = true
+                            message = celebrationText
+                            container.sound.cheer()
+                        }
+                    }
+                }
+            } else {
+                DiagLog.log(DiagLog.SAVE) {
+                    "autosave skipped (stale/deleted) rev=$revision id=$id final=${!notifyNav}"
+                }
             }
         })
     }
@@ -279,12 +295,16 @@ fun CanvasScreen(
     }
     LaunchedEffect(controller) {
         controller.onCommitted = { saveTicks.value = saveTicks.value + 1 }
-        saveTicks.drop(1).debounce(600).collect { saveNow() }
+        saveTicks.drop(1).debounce(600).collect { tick ->
+            if (saveGate.shouldRunDebouncedSave(tick)) saveNow()
+        }
     }
     DisposableEffect(controller) {
         onDispose {
             controller.onCommitted = null
-            if (saveTicks.value > 0) saveNow(notifyNav = false)
+            if (saveGate.shouldRunDisposeSave(saveTicks.value, canvasView?.isStroking == true)) {
+                saveNow(notifyNav = false)
+            }
             canvasView?.release()
             canvasView = null
             // Session bitmaps are freed only after every in-flight save / export (which composite
@@ -345,6 +365,7 @@ fun CanvasScreen(
                     val view = canvasView ?: return@EinkIconButton
                     if (view.isReleased) return@EinkIconButton
                     saveNow()
+                    val exportArtworkId = currentArtworkId
                     val pixels = view.snapshotPixels()
                     val currentStrings = str
                     val exportTitle = s.page.localizedTitle(currentStrings.language)
@@ -357,7 +378,7 @@ fun CanvasScreen(
                                 snapshot = Bitmap.createBitmap(pixels, controller.width, controller.height, Bitmap.Config.ARGB_8888)
                                 out = BitmapIO.composite(snapshot, s.lineOverlay)
                                 val where = GalleryExporter.exportPng(context, out, "${exportTitle}_${System.currentTimeMillis()}", currentStrings)
-                                currentArtworkId?.let { container.artworks.markExported(it) }
+                                exportArtworkId?.let { container.artworks.markExported(it) }
                                 currentStrings.canvasExportSuccess(where)
                             } catch (e: Exception) {
                                 currentStrings.exportFailed(e.message)

@@ -125,6 +125,7 @@ fun ArtworkCard(
                     message = withContext(Dispatchers.IO) {
                         var bmp: Bitmap? = null
                         try {
+                            container.artworkSaver.awaitIdle(art.id)
                             bmp = renderArtwork(container, art) ?: error(currentStrings.galleryMissingFile)
                             val where = GalleryExporter.exportPng(context, bmp, "${displayTitle}_${art.copyNo}_${art.updatedAt}", currentStrings)
                             container.artworks.markExported(art.id)

@@ -4,6 +4,7 @@ import android.content.Context
 import dev.xiaonuoboard.app.ai.AiPipeline
 import dev.xiaonuoboard.app.ai.GeminiImageClient
 import dev.xiaonuoboard.app.data.ArtworkRepository
+import dev.xiaonuoboard.app.data.ArtworkSaveCoordinator
 import dev.xiaonuoboard.app.data.PageRepository
 import dev.xiaonuoboard.app.data.SettingsStore
 import dev.xiaonuoboard.app.data.SoundFeedback
@@ -24,4 +25,6 @@ class AppContainer(context: Context) {
     val updater = UpdateManager(appContext, settings)
     /** Outlives screens so auto-saves / exports finish even after navigating away. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Per-artwork latest-wins serialized save worker on [appScope]. */
+    val artworkSaver = ArtworkSaveCoordinator(appScope)
 }
