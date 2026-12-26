@@ -345,4 +345,65 @@ class GeminiImageClientTest {
         assertTrue(sentPrompt.contains("c1: 艾莎"))
         assertTrue(sentPrompt.contains("Pre-selected character ids: c2"))
     }
+
+    private fun emptyReply(finishReason: String? = null, finishMessage: String? = null): MockResponse {
+        val extra = listOfNotNull(
+            finishReason?.let { "\"finishReason\":${JsonPrimitive(it)}" },
+            finishMessage?.let { "\"finishMessage\":${JsonPrimitive(it)}" },
+        ).joinToString(",")
+        val sep = if (extra.isEmpty()) "" else ","
+        return MockResponse().setResponseCode(200).setBody("""{"candidates":[{"content":{"role":"model"}$sep$extra,"index":0}]}""")
+    }
+
+    @Test
+    fun emptyReplySaysWhyTheModelStopped() {
+        server.enqueue(emptyReply("IMAGE_OTHER", "Unable to show the generated image."))
+        val result = client().generate("x")
+        assertEquals("IMAGE_OTHER", result.finishReason)
+        assertTrue(!result.blockedByPolicy)
+        try {
+            result.firstImage; fail("expected GeminiException")
+        } catch (e: GeminiException) {
+            assertTrue(e.message!!.contains("IMAGE_OTHER"))
+            assertTrue(e.message!!.contains("Unable to show the generated image."))
+        }
+    }
+
+    @Test
+    fun emptyReplyWithoutReasonHasNoDanglingSeparator() {
+        server.enqueue(emptyReply())
+        val message = client().generate("x").noImageMessage()
+        assertTrue(message, message.trimEnd().endsWith("?"))
+    }
+
+    @Test
+    fun policyBlockIsReportedAndNotRetried() {
+        server.enqueue(emptyReply("IMAGE_SAFETY"))
+        try {
+            client().generateImage("x"); fail("expected GeminiException")
+        } catch (e: GeminiException) {
+            assertTrue(e.message!!.contains("IMAGE_SAFETY"))
+        }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun emptyReplyIsRetriedOnce() {
+        server.enqueue(emptyReply("NO_IMAGE"))
+        server.enqueue(imageResponse())
+        assertArrayEquals(png, client().generateImage("x").bytes)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun secondEmptyReplyFailsWithTheReason() {
+        server.enqueue(emptyReply("NO_IMAGE"))
+        server.enqueue(emptyReply("NO_IMAGE"))
+        try {
+            client().generateImage("x"); fail("expected GeminiException")
+        } catch (e: GeminiException) {
+            assertTrue(e.message!!.contains("NO_IMAGE"))
+        }
+        assertEquals(2, server.requestCount)
+    }
 }

@@ -92,9 +92,35 @@ class GeminiException(message: String, val httpCode: Int = 0, cause: Throwable? 
 /** One inline media blob (image or audio) passed to / returned from the model. */
 class InlineImage(val mimeType: String, val bytes: ByteArray)
 
-data class GeminiResult(val images: List<InlineImage>, val text: String) {
+data class GeminiResult(
+    val images: List<InlineImage>,
+    val text: String,
+    /** Why the model stopped (`STOP`, `IMAGE_SAFETY`, `NO_IMAGE` …); blank when the reply does not say. */
+    val finishReason: String = "",
+    /** The model's own explanation of [finishReason], when it gives one. */
+    val finishMessage: String = "",
+) {
+    /** The model declined on policy grounds: sending the same request again is pointless. */
+    val blockedByPolicy: Boolean get() = finishReason.uppercase() in POLICY_FINISH_REASONS
+
     val firstImage: InlineImage
-        get() = images.firstOrNull() ?: throw GeminiException(AppI18n.strings().geminiNoImageReturned(text.take(200)))
+        get() = images.firstOrNull() ?: throw GeminiException(noImageMessage())
+
+    /** What to tell the user when the reply has no picture: the model's text, else why it stopped. */
+    fun noImageMessage(s: AppStrings = AppI18n.strings()): String {
+        val reason = finishReason.takeUnless { it.isBlank() || it.equals("STOP", ignoreCase = true) }
+        val message = finishMessage.trim().take(200).ifEmpty { null }
+        if (blockedByPolicy) return s.geminiSafetyBlocked(listOfNotNull(reason, message).joinToString(" · "))
+        val detail = listOfNotNull(text.trim().take(200).ifEmpty { null }, reason, message).joinToString(" · ")
+        return s.geminiNoImageReturned(detail.ifEmpty { "?" })
+    }
+
+    private companion object {
+        val POLICY_FINISH_REASONS = setOf(
+            "SAFETY", "IMAGE_SAFETY", "PROHIBITED_CONTENT", "IMAGE_PROHIBITED_CONTENT",
+            "RECITATION", "IMAGE_RECITATION", "BLOCKLIST", "SPII",
+        )
+    }
 }
 
 /**
@@ -290,7 +316,10 @@ class GeminiImageClient(
             return try {
                 parseResponse(text, s).also { res ->
                     DiagLog.log(DiagLog.AI) {
-                        "generate ok model=$model images=${res.images.size} textLen=${res.text.length} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                        "generate ok model=$model images=${res.images.size} textLen=${res.text.length} finish=${finishToken(res.finishReason)} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                    }
+                    if (res.images.isEmpty() && res.finishMessage.isNotBlank()) {
+                        DiagLog.log(DiagLog.AI) { "generate no_image model=$model msg=${safeDiagError(res.finishMessage)}" }
                     }
                 }
             } catch (e: GeminiException) {
@@ -298,6 +327,17 @@ class GeminiImageClient(
                 throw e
             }
         }
+    }
+
+    /**
+     * One picture from the model. A reply without a picture that is not a policy block is retried
+     * once (those are usually transient); a second one throws with the model's reason.
+     */
+    fun generateImage(prompt: String, images: List<InlineImage> = emptyList(), aspectRatio: String? = "3:4"): InlineImage {
+        val first = generate(prompt, images, aspectRatio)
+        if (first.images.isNotEmpty() || first.blockedByPolicy) return first.firstImage
+        DiagLog.log(DiagLog.AI) { "generate retry reason=no_image finish=${finishToken(first.finishReason)}" }
+        return generate(prompt, images, aspectRatio).firstImage
     }
 
     fun parseResponse(text: String, s: AppStrings = AppI18n.strings()): GeminiResult {
@@ -312,8 +352,13 @@ class GeminiImageClient(
         val candidates = root["candidates"] as? JsonArray ?: throw GeminiException(s.geminiMissingCandidates)
         val images = ArrayList<InlineImage>()
         val sb = StringBuilder()
+        var finishReason = ""
+        var finishMessage = ""
         for (cand in candidates) {
-            val parts = (cand.jsonObject["content"] as? JsonObject)?.get("parts") as? JsonArray ?: continue
+            val c = cand.jsonObject
+            if (finishReason.isEmpty()) finishReason = (c["finishReason"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (finishMessage.isEmpty()) finishMessage = (c["finishMessage"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val parts = (c["content"] as? JsonObject)?.get("parts") as? JsonArray ?: continue
             for (part in parts) {
                 val p = part.jsonObject
                 val inline = (p["inlineData"] ?: p["inline_data"]) as? JsonObject
@@ -334,7 +379,7 @@ class GeminiImageClient(
                 }
             }
         }
-        return GeminiResult(images, sb.toString())
+        return GeminiResult(images, sb.toString(), finishReason, finishMessage)
     }
 
     /**
@@ -415,6 +460,9 @@ class GeminiImageClient(
 
     private fun safeDiagError(raw: String?): String =
         DiagnosticLogRedactor.sanitizeAndRedactMessage(raw.orEmpty(), maxChars = 200)
+
+    private fun finishToken(raw: String): String =
+        raw.filter { it.isLetterOrDigit() || it == '_' }.take(40).ifEmpty { "none" }
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()

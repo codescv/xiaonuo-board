@@ -37,7 +37,7 @@ class AiPipeline(private val client: GeminiImageClient) {
         val h = CanvasSpec.HEIGHT
         progress?.step(1, strings.aiStep1GenerateLine)
         val inputs = references + (photo?.let { listOf(InlineImage("image/jpeg", jpeg(it))) } ?: emptyList())
-        val raw = client.generate(prompt, inputs).firstImage
+        val raw = client.generateImage(prompt, inputs)
         val rawBmp = BitmapFactory.decodeByteArray(raw.bytes, 0, raw.bytes.size)
             ?: throw GeminiException(strings.aiDecodeLineError)
 
@@ -53,10 +53,10 @@ class AiPipeline(private val client: GeminiImageClient) {
         if (colorize) {
             progress?.step(3, strings.aiStep3Colorize)
             try {
-                val colored = client.generate(
+                val colored = client.generateImage(
                     PromptBuilder.colorize(references.size),
                     listOf(InlineImage("image/png", png(lineBmp))) + references,
-                ).firstImage
+                )
                 val colBmp = BitmapFactory.decodeByteArray(colored.bytes, 0, colored.bytes.size)
                 if (colBmp != null) {
                     val map = RegionMapEngine.label(clean.ink, w, h)
