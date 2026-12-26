@@ -61,6 +61,8 @@ object ThumbCache {
 fun PageThumb(page: ColoringPage, ref: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val key = "page:${page.id}:$ref"
+    // Lint false positive: `value` is assigned in the producer below; the check does not see it.
+    @Suppress("ProduceStateDoesNotAssignValue")
     val bmp by produceState<Bitmap?>(ThumbCache.get(key), key) {
         val cached = ThumbCache.get(key)
         if (cached != null) {
@@ -78,6 +80,8 @@ fun PageThumb(page: ColoringPage, ref: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun FileThumb(file: File, version: Long, modifier: Modifier = Modifier) {
     val key = "file:${file.absolutePath}:$version"
+    // Lint false positive: `value` is assigned in the producer below; the check does not see it.
+    @Suppress("ProduceStateDoesNotAssignValue")
     val bmp by produceState<Bitmap?>(ThumbCache.get(key), key) {
         val cached = ThumbCache.get(key)
         if (cached != null) {

@@ -110,6 +110,8 @@ fun CanvasScreen(
     val settings by container.settings.settings.collectAsState()
     val initialArtworkId = remember(pageId) { artworkId }
     // first = finished loading, second = session (null → failed)
+    // Lint false positive: `value` is assigned in the producer below; the check does not see it.
+    @Suppress("ProduceStateDoesNotAssignValue")
     val loaded by produceState<Pair<Boolean, CanvasSession?>>(false to null, pageId) {
         value = true to withContext(Dispatchers.Default) {
             initialArtworkId?.let { container.artworkSaver.awaitIdle(it) }
