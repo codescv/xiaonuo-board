@@ -6,7 +6,11 @@ import dev.xiaonuoboard.app.ai.GeminiImageClient
 import dev.xiaonuoboard.app.ai.GeminiModels
 import dev.xiaonuoboard.app.ai.InlineImage
 import dev.xiaonuoboard.app.ai.PromptBuilder
+import dev.xiaonuoboard.app.ai.PromptInterpreter
+import dev.xiaonuoboard.app.ai.UnderstandingModels
+import dev.xiaonuoboard.app.data.RefCharacter
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -38,6 +42,10 @@ class GeminiImageClientTest {
 
     private fun imageResponse(bytes: ByteArray = png, text: String = "here you go") = MockResponse().setResponseCode(200).setBody(
         """{"candidates":[{"content":{"parts":[{"text":"$text"},{"inlineData":{"mimeType":"image/png","data":"${Base64.getEncoder().encodeToString(bytes)}"}}]}}]}""",
+    )
+
+    private fun textResponse(replyJson: String, thought: String = "internal reasoning") = MockResponse().setResponseCode(200).setBody(
+        """{"candidates":[{"content":{"parts":[{"thought":true,"text":${JsonPrimitive(thought)}},{"text":${JsonPrimitive(replyJson)}}]}}]}""",
     )
 
     private fun client(model: String = GeminiModels.DEFAULT, base: String = server.url("/").toString()) =
@@ -236,5 +244,103 @@ class GeminiImageClientTest {
         val a = PromptBuilder.alphabet('q', "queen's crown")
         assertTrue(a.contains("'Q'") && a.contains("'q'"))
         assertEquals(26, PromptBuilder.ALPHABET_OBJECTS.size)
+    }
+
+    @Test
+    fun generateTextPostsAudioToTheUnderstandingModelAndSkipsThoughtParts() {
+        val audio = byteArrayOf(0, 1, 2, 3, 4)
+        server.enqueue(textResponse("""{"transcript":"hi","title":"Hi","subject":"A cat.","character_ids":[]}"""))
+
+        val reply = client().generateText(
+            model = "gemini-helium",
+            prompt = "interpret this",
+            inline = listOf(InlineImage("audio/mp4", audio)),
+        )
+        assertEquals("""{"transcript":"hi","title":"Hi","subject":"A cat.","character_ids":[]}""", reply)
+
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/v1beta/models/gemini-helium:generateContent", req.path)
+        assertEquals("test-key", req.getHeader("x-goog-api-key"))
+        val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
+        val genCfg = body["generationConfig"]!!.jsonObject
+        assertEquals("application/json", genCfg["responseMimeType"]!!.jsonPrimitive.content)
+        assertEquals("LOW", genCfg["thinkingConfig"]!!.jsonObject["thinkingLevel"]!!.jsonPrimitive.content)
+        val parts = body["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray
+        val inline = parts[0].jsonObject["inline_data"]!!.jsonObject
+        assertEquals("audio/mp4", inline["mime_type"]!!.jsonPrimitive.content)
+        assertEquals(Base64.getEncoder().encodeToString(audio), inline["data"]!!.jsonPrimitive.content)
+        assertEquals("interpret this", parts[1].jsonObject["text"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun generateTextRetriesOnceWithoutThinkingLevelOnHttp400() {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"thinkingConfig unsupported"}}"""))
+        server.enqueue(textResponse("""{"ok":true}"""))
+
+        val reply = client().generateText(model = "gemini-helium", prompt = "hello")
+        assertEquals("""{"ok":true}""", reply)
+        assertEquals(2, server.requestCount)
+
+        val firstBody = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("LOW", firstBody["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject["thinkingLevel"]!!.jsonPrimitive.content)
+
+        val secondBody = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(null, secondBody["generationConfig"]!!.jsonObject["thinkingConfig"])
+    }
+
+    @Test
+    fun understandingModelsAndReferencePrompts() {
+        assertEquals("gemini-3.1-flash-lite", UnderstandingModels.DEFAULT)
+        assertEquals(listOf("gemini-3.1-flash-lite", "gemini-helium"), UnderstandingModels.OPTIONS.map { it.id })
+        assertEquals(null, UnderstandingModels.thinkingLevelFor("gemini-3.1-flash-lite"))
+        assertEquals("LOW", UnderstandingModels.thinkingLevelFor("models/gemini-helium"))
+        assertEquals(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent",
+            GeminiConfig(apiKey = "k").generateContentUrl("models/gemini-helium"),
+        )
+
+        val noRef = PromptBuilder.scene("A smiling sun.", referenceCount = 0, PromptBuilder.Difficulty.EASY)
+        assertTrue(noRef.contains("NO gray"))
+        assertTrue(!noRef.contains("attached reference image"))
+
+        val withRef = PromptBuilder.scene("Two friends.", referenceCount = 2, PromptBuilder.Difficulty.STANDARD)
+        assertTrue(withRef.contains("attached reference image(s)"))
+        assertTrue(withRef.contains("20 to 40"))
+
+        assertEquals(PromptBuilder.COLORIZE, PromptBuilder.colorize(0))
+        assertTrue(PromptBuilder.colorize(2).contains("EXACT character colors"))
+        assertTrue(PromptBuilder.colorize(2).contains("2 attached image(s)"))
+    }
+
+    @Test
+    fun interpretSendsTheInstructionAndParsesTheReply() {
+        val audio = byteArrayOf(9, 8, 7)
+        val chars = listOf(RefCharacter("c1", "艾莎", 10L), RefCharacter("c2", "安娜", 20L))
+        server.enqueue(
+            textResponse("""{"transcript":"艾莎在雪里","title":"雪中艾莎","subject":"{C1} waves in snow.","character_ids":["c1"]}"""),
+        )
+
+        val parsed = PromptInterpreter.interpret(
+            client = client(),
+            model = UnderstandingModels.DEFAULT,
+            characters = chars,
+            selectedIds = listOf("c2"),
+            audio = InlineImage("audio/mp4", audio),
+        )
+        assertEquals("艾莎在雪里", parsed.transcript)
+        assertEquals("雪中艾莎", parsed.title)
+        assertEquals(listOf("c1", "c2"), parsed.characterIds)
+        assertEquals("{C1} waves in snow. Also include {C2}.", parsed.subject)
+
+        val req = server.takeRequest()
+        assertEquals("/v1beta/models/gemini-3.1-flash-lite:generateContent", req.path)
+        val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
+        assertEquals(null, body["generationConfig"]!!.jsonObject["thinkingConfig"])
+        val parts = body["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray
+        assertEquals("audio/mp4", parts[0].jsonObject["inline_data"]!!.jsonObject["mime_type"]!!.jsonPrimitive.content)
+        val sentPrompt = parts[1].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(sentPrompt.contains("c1: 艾莎"))
+        assertTrue(sentPrompt.contains("Pre-selected character ids: c2"))
     }
 }

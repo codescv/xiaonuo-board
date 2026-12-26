@@ -2,6 +2,7 @@ package dev.xiaonuoboard.app
 
 import android.content.SharedPreferences
 import dev.xiaonuoboard.app.ai.GeminiModels
+import dev.xiaonuoboard.app.ai.UnderstandingModels
 import dev.xiaonuoboard.app.data.SettingsStore
 import dev.xiaonuoboard.app.data.persistGeminiDraftIfDirty
 import dev.xiaonuoboard.app.eink.BooxSdkMode
@@ -209,6 +210,24 @@ class SettingsStoreAndDraftPersistTest {
 
         assertEquals(iterations.toLong(), store.current.updateLastCheckMs)
         assertEquals(0, cipher.encryptCalls.get())
+    }
+
+    @Test
+    fun understandingModelDefaultsToFlashLiteAndPersists() {
+        val prefs = CountingSharedPreferences()
+        val cipher = FakeCipher()
+        val store = SettingsStore(prefs, cipher::encrypt, cipher::decrypt)
+
+        assertEquals(UnderstandingModels.DEFAULT, store.current.understandingModel)
+        store.update { it.copy(understandingModel = "gemini-helium") }
+
+        assertEquals("gemini-helium", store.current.understandingModel)
+        assertTrue(SettingsStore.K_UNDERSTANDING_MODEL in prefs.writtenKeys)
+        assertFalse(SettingsStore.K_KEY in prefs.writtenKeys)
+        assertEquals(0, cipher.encryptCalls.get())
+
+        val reloaded = SettingsStore(prefs, cipher::encrypt, cipher::decrypt)
+        assertEquals("gemini-helium", reloaded.current.understandingModel)
     }
 
     /** Thread-safe pure-JVM SharedPreferences double that records edits, applies, and written keys. */

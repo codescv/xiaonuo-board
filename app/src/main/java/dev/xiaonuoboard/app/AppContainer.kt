@@ -5,6 +5,7 @@ import dev.xiaonuoboard.app.ai.AiPipeline
 import dev.xiaonuoboard.app.ai.GeminiImageClient
 import dev.xiaonuoboard.app.data.ArtworkRepository
 import dev.xiaonuoboard.app.data.ArtworkSaveCoordinator
+import dev.xiaonuoboard.app.data.CharacterRepository
 import dev.xiaonuoboard.app.data.PageRepository
 import dev.xiaonuoboard.app.data.SettingsStore
 import dev.xiaonuoboard.app.data.SoundFeedback
@@ -18,6 +19,7 @@ class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val settings = SettingsStore(appContext)
     val pages = PageRepository(appContext)
+    val characters = CharacterRepository(appContext)
     val artworks = ArtworkRepository(appContext)
     val gemini = GeminiImageClient({ settings.current.geminiConfig() })
     val aiPipeline = AiPipeline(gemini)

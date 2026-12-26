@@ -65,6 +65,46 @@ object PromptBuilder {
         "$LINE_RULES Convert the attached photo into a cute simplified cartoon coloring page that keeps the main " +
             "subject recognizable. Style: ${difficulty.spec}."
 
+    private fun complexity(difficulty: Difficulty): String = when (difficulty) {
+        Difficulty.EASY ->
+            "ULTRA-SIMPLE TODDLER COLORING BOOK PAGE (ages 3-5, designed for a 7-inch tablet): " +
+                "extra-thick bold smooth black outlines, ONLY 12 to 24 LARGE open closed shapes, " +
+                "ONE huge zoomed-in foreground character filling 75% of the page, PLAIN SOLID WHITE BACKGROUND, " +
+                "ZERO grass blades, ZERO small flowers, ZERO tiny stars, ZERO complex patterns or small details."
+        Difficulty.STANDARD ->
+            "SIMPLE CHUNKY KIDS COLORING BOOK PAGE (ages 4-6, designed for a 7-inch tablet): " +
+                "thick bold smooth black outlines, ONLY 20 to 40 LARGE open closed shapes, " +
+                "BIG zoomed-in foreground character(s) filling 75% of the page with at most 1-2 simple large props, " +
+                "PLAIN CLEAN WHITE BACKGROUND, ZERO cluttered scenery, ZERO tiny leaves, ZERO grass tufts, " +
+                "ZERO checkered patterns, ZERO small details."
+    }
+
+    /** Reference-aware line-art prompt matching `scripts/generate_vertex_packs.py`. */
+    fun scene(subject: String, referenceCount: Int, difficulty: Difficulty): String {
+        val refClause = if (referenceCount > 0) {
+            "Match the character design, face, hair/ears, and outfit of the character(s) in the attached reference image(s), " +
+                "simplified into big bold toddler-coloring-book shapes. "
+        } else {
+            ""
+        }
+        return "Create a black-and-white toddler coloring book page (3:4 vertical portrait). $refClause" +
+            "Subject: ${subject.trim()} ${complexity(difficulty)} " +
+            "CRITICAL RULES: Pure black thick outlines (#000000) on a pure solid white background (#FFFFFF). " +
+            "NO gray tones, NO shading, NO cross-hatching, NO gradients, NO color, NO text, NO watermarks, NO border frame. " +
+            "Simplify all clothes, hair, and props into BIG, WIDE, EASY-TO-COLOR closed regions with NO tiny narrow gaps."
+    }
+
+    fun colorize(referenceCount: Int): String = if (referenceCount <= 0) {
+        COLORIZE
+    } else {
+        "Color this exact black-and-white coloring book page cleanly for children. " +
+            "Use the EXACT character colors (skin, hair, fur, clothes, eyes) from the attached character reference image(s) " +
+            "(the first attached image is the line art to color; the remaining $referenceCount attached image(s) are character references). " +
+            "Fill every enclosed area with ONE flat, bright, highly saturated solid color (no gradients, no texture, no shading), " +
+            "suitable for a color E-Ink screen. CRITICAL: Do NOT move, shift, erase, or redraw any black outline. " +
+            "Keep the exact composition and pixel positions identical to the black-and-white line drawing. Output the same 3:4 image."
+    }
+
     const val COLORIZE =
         "Color this exact coloring page like a finished children's crayon artwork. Keep EVERY black line exactly " +
             "where it is — do not move, add, remove or thicken any line, keep the exact same composition and size. " +

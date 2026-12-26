@@ -81,6 +81,7 @@ data class ColoringPage(
     val refPath: String?,
     val source: PageSource,
     val palette: List<Int> = emptyList(),
+    val characterIds: List<String> = emptyList(),
 ) {
     fun localizedTitle(lang: ResolvedLanguage): String = when (source) {
         PageSource.BUILTIN -> when (lang) {

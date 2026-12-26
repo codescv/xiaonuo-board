@@ -17,6 +17,8 @@ data class CustomPageMeta(
     val palette: List<String> = emptyList(),
     val hasRef: Boolean = true,
     val regions: Int = 0,
+    val characters: List<String> = emptyList(),
+    val prompt: String = "",
 )
 
 /**
@@ -75,6 +77,7 @@ class PageRepository(private val context: Context) {
                 refPath = ref?.absolutePath,
                 source = if (meta.source == "imported") PageSource.IMPORTED else PageSource.AI,
                 palette = meta.palette.mapNotNull { PaletteExtractor.parseHex(it) },
+                characterIds = meta.characters,
             )
         }.sortedByDescending { it.first }.map { it.second }
     }
@@ -86,7 +89,15 @@ class PageRepository(private val context: Context) {
         findBuiltinPage(id) ?: customPages().firstOrNull { it.id == id }
 
     /** Persists a new custom page (AI result or local import). Bitmaps must already be 1200×1600. */
-    fun saveCustomPage(title: String, line: Bitmap, ref: Bitmap?, source: String, regions: Int): ColoringPage {
+    fun saveCustomPage(
+        title: String,
+        line: Bitmap,
+        ref: Bitmap?,
+        source: String,
+        regions: Int,
+        characters: List<String> = emptyList(),
+        prompt: String = "",
+    ): ColoringPage {
         val id = "${if (source == "imported") "imp" else "ai"}_${System.currentTimeMillis()}"
         val dir = File(aiDir, id).apply { mkdirs() }
         BitmapIO.savePng(line, File(dir, "line.png"))
@@ -95,6 +106,7 @@ class PageRepository(private val context: Context) {
         val meta = CustomPageMeta(
             id = id, title = title, source = source, createdAt = System.currentTimeMillis(),
             palette = palette.map { PaletteExtractor.toHex(it) }, hasRef = ref != null, regions = regions,
+            characters = characters, prompt = prompt,
         )
         File(dir, "meta.json").writeText(json.encodeToString(CustomPageMeta.serializer(), meta))
         return findPage(id)!!

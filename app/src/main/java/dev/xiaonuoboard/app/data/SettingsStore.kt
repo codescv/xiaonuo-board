@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.xiaonuoboard.app.ai.GeminiConfig
 import dev.xiaonuoboard.app.ai.GeminiModels
+import dev.xiaonuoboard.app.ai.UnderstandingModels
 import dev.xiaonuoboard.app.eink.BooxSdkMode
 import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.i18n.AppI18n
@@ -17,6 +18,7 @@ data class AppSettings(
     val apiKey: String = "",
     val baseUrl: String = GeminiModels.DEFAULT_BASE_URL,
     val model: String = GeminiModels.DEFAULT,
+    val understandingModel: String = UnderstandingModels.DEFAULT,
     val einkMode: EinkMode = EinkMode.REGAL,
     val booxSdkMode: BooxSdkMode = BooxSdkMode.OFF,
     val soundEnabled: Boolean = false,
@@ -52,6 +54,7 @@ class SettingsStore internal constructor(
         apiKey = decryptSecret(prefs.getString(K_KEY, "") ?: ""),
         baseUrl = prefs.getString(K_BASE, GeminiModels.DEFAULT_BASE_URL) ?: GeminiModels.DEFAULT_BASE_URL,
         model = prefs.getString(K_MODEL, GeminiModels.DEFAULT) ?: GeminiModels.DEFAULT,
+        understandingModel = prefs.getString(K_UNDERSTANDING_MODEL, UnderstandingModels.DEFAULT) ?: UnderstandingModels.DEFAULT,
         einkMode = runCatching { EinkMode.valueOf(prefs.getString(K_EINK, EinkMode.REGAL.name)!!) }.getOrDefault(EinkMode.REGAL),
         booxSdkMode = runCatching { BooxSdkMode.valueOf(prefs.getString(K_BOOX_SDK_MODE, BooxSdkMode.OFF.name)!!) }.getOrDefault(BooxSdkMode.OFF),
         soundEnabled = prefs.getBoolean(K_SOUND, false),
@@ -73,6 +76,7 @@ class SettingsStore internal constructor(
         if (next.apiKey != prev.apiKey) editor.putString(K_KEY, encryptSecret(next.apiKey))
         if (next.baseUrl != prev.baseUrl) editor.putString(K_BASE, next.baseUrl)
         if (next.model != prev.model) editor.putString(K_MODEL, next.model)
+        if (next.understandingModel != prev.understandingModel) editor.putString(K_UNDERSTANDING_MODEL, next.understandingModel)
         if (next.einkMode != prev.einkMode) editor.putString(K_EINK, next.einkMode.name)
         if (next.booxSdkMode != prev.booxSdkMode) editor.putString(K_BOOX_SDK_MODE, next.booxSdkMode.name)
         if (next.soundEnabled != prev.soundEnabled) editor.putBoolean(K_SOUND, next.soundEnabled)
@@ -92,6 +96,7 @@ class SettingsStore internal constructor(
         const val K_KEY = "gemini_api_key"
         const val K_BASE = "gemini_base_url"
         const val K_MODEL = "gemini_model"
+        const val K_UNDERSTANDING_MODEL = "gemini_understanding_model"
         const val K_EINK = "eink_mode"
         const val K_BOOX_SDK_MODE = "boox_sdk_mode"
         const val K_SOUND = "sound_enabled"

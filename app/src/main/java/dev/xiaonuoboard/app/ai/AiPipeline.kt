@@ -12,10 +12,10 @@ import java.io.ByteArrayOutputStream
 
 /**
  * AI Magic Studio 3-step pipeline:
- *  1. Gemini → thick-black-line closed coloring page (optionally from a photo),
+ *  1. Gemini → thick-black-line closed coloring page (optionally from reference characters and/or a photo),
  *  2. on-device [LineArtSanitizer] (binarize + despeckle + gap closing + region QC),
- *  3. Gemini colorization of the sanitized line art, then [RefAligner] flattening so the reference
- *     is 100% pixel-aligned with the line art.
+ *  3. Gemini colorization of the sanitized line art (re-attaching any character references), then
+ *     [RefAligner] flattening so the reference is 100% pixel-aligned with the line art.
  */
 class AiPipeline(private val client: GeminiImageClient) {
 
@@ -30,12 +30,13 @@ class AiPipeline(private val client: GeminiImageClient) {
         photo: Bitmap? = null,
         colorize: Boolean = true,
         strings: AppStrings = AppI18n.strings(),
+        references: List<InlineImage> = emptyList(),
         progress: Progress? = null,
     ): Output {
         val w = CanvasSpec.WIDTH
         val h = CanvasSpec.HEIGHT
         progress?.step(1, strings.aiStep1GenerateLine)
-        val inputs = photo?.let { listOf(InlineImage("image/jpeg", jpeg(it))) } ?: emptyList()
+        val inputs = references + (photo?.let { listOf(InlineImage("image/jpeg", jpeg(it))) } ?: emptyList())
         val raw = client.generate(prompt, inputs).firstImage
         val rawBmp = BitmapFactory.decodeByteArray(raw.bytes, 0, raw.bytes.size)
             ?: throw GeminiException(strings.aiDecodeLineError)
@@ -52,7 +53,10 @@ class AiPipeline(private val client: GeminiImageClient) {
         if (colorize) {
             progress?.step(3, strings.aiStep3Colorize)
             try {
-                val colored = client.generate(PromptBuilder.COLORIZE, listOf(InlineImage("image/png", png(lineBmp)))).firstImage
+                val colored = client.generate(
+                    PromptBuilder.colorize(references.size),
+                    listOf(InlineImage("image/png", png(lineBmp))) + references,
+                ).firstImage
                 val colBmp = BitmapFactory.decodeByteArray(colored.bytes, 0, colored.bytes.size)
                 if (colBmp != null) {
                     val map = RegionMapEngine.label(clean.ink, w, h)

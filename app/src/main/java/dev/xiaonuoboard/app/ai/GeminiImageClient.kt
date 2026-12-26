@@ -43,6 +43,27 @@ object GeminiModels {
     )
 }
 
+/** Selectable text/audio understanding models (Parent Settings). Shares API key and base URL with [GeminiModels]. */
+object UnderstandingModels {
+    const val DEFAULT = "gemini-3.1-flash-lite"
+
+    data class Option(
+        val id: String,
+        val label: String,
+        val thinkingLevel: String? = null,
+    )
+
+    val OPTIONS = listOf(
+        Option(DEFAULT, "Gemini 3.1 Flash Lite"),
+        Option("gemini-helium", "Gemini Helium · Low", thinkingLevel = "LOW"),
+    )
+
+    fun thinkingLevelFor(model: String): String? {
+        val normalized = model.trim().removePrefix("models/")
+        return OPTIONS.firstOrNull { it.id == normalized }?.thinkingLevel
+    }
+}
+
 data class GeminiConfig(
     val apiKey: String,
     val baseUrl: String = GeminiModels.DEFAULT_BASE_URL,
@@ -58,12 +79,17 @@ data class GeminiConfig(
 
     val normalizedModel: String get() = model.trim().removePrefix("models/").ifBlank { GeminiModels.DEFAULT }
 
-    fun generateContentUrl(): String = "$normalizedBaseUrl/v1beta/models/$normalizedModel:generateContent"
+    fun generateContentUrl(): String = generateContentUrl(normalizedModel)
+
+    fun generateContentUrl(modelId: String): String {
+        val normalized = modelId.trim().removePrefix("models/").ifBlank { normalizedModel }
+        return "$normalizedBaseUrl/v1beta/models/$normalized:generateContent"
+    }
 }
 
 class GeminiException(message: String, val httpCode: Int = 0, cause: Throwable? = null) : IOException(message, cause)
 
-/** One inline image passed to / returned from the model. */
+/** One inline media blob (image or audio) passed to / returned from the model. */
 class InlineImage(val mimeType: String, val bytes: ByteArray)
 
 data class GeminiResult(val images: List<InlineImage>, val text: String) {
@@ -108,6 +134,125 @@ class GeminiImageClient(
             }
         }
         return body.toString()
+    }
+
+    fun buildTextRequestBody(
+        prompt: String,
+        inline: List<InlineImage> = emptyList(),
+        jsonOutput: Boolean = true,
+        thinkingLevel: String? = null,
+    ): String {
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                add(buildJsonObject {
+                    put("role", "user")
+                    putJsonArray("parts") {
+                        for (media in inline) {
+                            add(buildJsonObject {
+                                putJsonObject("inline_data") {
+                                    put("mime_type", media.mimeType)
+                                    put("data", Base64.getEncoder().encodeToString(media.bytes))
+                                }
+                            })
+                        }
+                        add(buildJsonObject { put("text", prompt) })
+                    }
+                })
+            }
+            if (jsonOutput || thinkingLevel != null) {
+                putJsonObject("generationConfig") {
+                    if (jsonOutput) put("responseMimeType", "application/json")
+                    if (thinkingLevel != null) {
+                        putJsonObject("thinkingConfig") {
+                            put("thinkingLevel", thinkingLevel)
+                        }
+                    }
+                }
+            }
+        }
+        return body.toString()
+    }
+
+    /**
+     * Synchronous text/audio understanding call against [model] (shares key and base URL with [generate]).
+     * Retries once without `thinkingConfig` when a proxy or model rejects it with HTTP 400.
+     */
+    fun generateText(
+        model: String,
+        prompt: String,
+        inline: List<InlineImage> = emptyList(),
+        jsonOutput: Boolean = true,
+        thinkingLevel: String? = UnderstandingModels.thinkingLevelFor(model),
+    ): String {
+        val s = AppI18n.strings()
+        val cfg = configProvider()
+        val normalizedModel = model.trim().removePrefix("models/").ifBlank { UnderstandingModels.DEFAULT }
+        val host = sanitizedHost(cfg.normalizedBaseUrl)
+        if (cfg.apiKey.isBlank()) {
+            DiagLog.log(DiagLog.AI) { "text err model=$normalizedModel reason=missing_api_key" }
+            throw GeminiException(s.geminiMissingApiKeySettings)
+        }
+        val url = cfg.generateContentUrl(normalizedModel)
+        var level = thinkingLevel
+        for (attempt in 0..1) {
+            val started = System.nanoTime()
+            DiagLog.log(DiagLog.AI) {
+                "text start model=$normalizedModel host=$host inputs=${inline.size} json=$jsonOutput thinking=${level ?: "none"} attempt=${attempt + 1}"
+            }
+            val request = try {
+                buildRequest(cfg, url, s) {
+                    post(buildTextRequestBody(prompt, inline, jsonOutput, level).toRequestBody(JSON_MEDIA))
+                }
+            } catch (e: GeminiException) {
+                DiagLog.log(DiagLog.AI) { "text build_err model=$normalizedModel err=${safeDiagError(e.message)}" }
+                throw e
+            }
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                DiagLog.log(DiagLog.AI) {
+                    "text net_err model=$normalizedModel dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}"
+                }
+                throw GeminiException(s.geminiNetworkFailed(e.message), cause = e)
+            }
+            val textResult = response.use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    if (resp.code == 400 && level != null && attempt == 0) {
+                        DiagLog.log(DiagLog.AI) {
+                            "text retry_no_thinking model=$normalizedModel code=400 dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                        }
+                        level = null
+                        return@use null
+                    }
+                    DiagLog.log(DiagLog.AI) {
+                        "text http_err model=$normalizedModel code=${resp.code} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                    }
+                    throw GeminiException(errorMessage(resp.code, text, s), resp.code)
+                }
+                val result = try {
+                    parseResponse(text, s)
+                } catch (e: GeminiException) {
+                    DiagLog.log(DiagLog.AI) {
+                        "text parse_err model=$normalizedModel dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}"
+                    }
+                    throw e
+                }
+                val out = result.text.trim()
+                if (out.isEmpty()) {
+                    DiagLog.log(DiagLog.AI) {
+                        "text empty model=$normalizedModel dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                    }
+                    throw GeminiException(s.geminiParseFailed)
+                }
+                DiagLog.log(DiagLog.AI) {
+                    "text ok model=$normalizedModel textLen=${out.length} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                }
+                out
+            }
+            if (textResult != null) return textResult
+        }
+        throw GeminiException(s.geminiParseFailed)
     }
 
     /** Synchronous call; run on a background dispatcher. */
@@ -184,7 +329,9 @@ class GeminiImageClient(
                     if (bytes.isEmpty()) throw GeminiException(s.geminiEmptyImage)
                     images += InlineImage(mime, bytes)
                 }
-                p["text"]?.jsonPrimitive?.contentOrNull?.let { sb.append(it) }
+                if ((p["thought"] as? JsonPrimitive)?.contentOrNull != "true") {
+                    p["text"]?.jsonPrimitive?.contentOrNull?.let { sb.append(it) }
+                }
             }
         }
         return GeminiResult(images, sb.toString())
