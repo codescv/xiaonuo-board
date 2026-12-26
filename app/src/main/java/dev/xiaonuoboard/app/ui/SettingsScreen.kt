@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import dev.xiaonuoboard.app.AppContainer
 import dev.xiaonuoboard.app.BuildConfig
 import dev.xiaonuoboard.app.ai.AiPipeline
+import dev.xiaonuoboard.app.ai.GeminiApiMode
 import dev.xiaonuoboard.app.ai.GeminiModels
 import dev.xiaonuoboard.app.ai.UnderstandingModels
 import dev.xiaonuoboard.app.data.BitmapIO
@@ -153,8 +154,26 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
                 Text(s.settingsBaseUrlLabel, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = baseUrl, onValueChange = { baseUrl = it }, singleLine = true,
-                    placeholder = { Text(GeminiModels.DEFAULT_BASE_URL) }, modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            if (settings.apiMode == GeminiApiMode.VERTEX_AI) GeminiModels.DEFAULT_VERTEX_BASE_URL
+                            else GeminiModels.DEFAULT_BASE_URL,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                Text(s.settingsApiModeLabel, fontWeight = FontWeight.Bold)
+                EinkSegmented(
+                    options = listOf(
+                        GeminiApiMode.GEMINI_API to s.settingsApiModeGemini,
+                        GeminiApiMode.VERTEX_AI to s.settingsApiModeVertex,
+                    ),
+                    selected = settings.apiMode,
+                    fontSize = 15,
+                ) { mode ->
+                    container.settings.update { it.copy(apiMode = mode) }
+                }
+                Text(s.settingsApiModeDesc, fontSize = 13.sp, color = Eink.Muted)
                 Text(s.settingsModelLabel, fontWeight = FontWeight.Bold)
                 GeminiModels.OPTIONS.forEach { opt ->
                     EinkButton(

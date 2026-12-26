@@ -1,6 +1,7 @@
 package dev.xiaonuoboard.app
 
 import android.content.SharedPreferences
+import dev.xiaonuoboard.app.ai.GeminiApiMode
 import dev.xiaonuoboard.app.ai.GeminiModels
 import dev.xiaonuoboard.app.ai.UnderstandingModels
 import dev.xiaonuoboard.app.data.SettingsStore
@@ -228,6 +229,25 @@ class SettingsStoreAndDraftPersistTest {
 
         val reloaded = SettingsStore(prefs, cipher::encrypt, cipher::decrypt)
         assertEquals("gemini-helium", reloaded.current.understandingModel)
+    }
+
+    @Test
+    fun apiModeDefaultsToGeminiApiAndPersists() {
+        val prefs = CountingSharedPreferences()
+        val cipher = FakeCipher()
+        val store = SettingsStore(prefs, cipher::encrypt, cipher::decrypt)
+
+        assertEquals(GeminiApiMode.GEMINI_API, store.current.apiMode)
+        store.update { it.copy(apiMode = GeminiApiMode.VERTEX_AI) }
+
+        assertEquals(GeminiApiMode.VERTEX_AI, store.current.apiMode)
+        assertTrue(SettingsStore.K_API_MODE in prefs.writtenKeys)
+        assertFalse(SettingsStore.K_KEY in prefs.writtenKeys)
+        assertEquals(0, cipher.encryptCalls.get())
+
+        val reloaded = SettingsStore(prefs, cipher::encrypt, cipher::decrypt)
+        assertEquals(GeminiApiMode.VERTEX_AI, reloaded.current.apiMode)
+        assertEquals(GeminiApiMode.VERTEX_AI, reloaded.current.geminiConfig().apiMode)
     }
 
     /** Thread-safe pure-JVM SharedPreferences double that records edits, applies, and written keys. */

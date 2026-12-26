@@ -1,5 +1,6 @@
 package dev.xiaonuoboard.app
 
+import dev.xiaonuoboard.app.ai.GeminiApiMode
 import dev.xiaonuoboard.app.ai.GeminiConfig
 import dev.xiaonuoboard.app.ai.GeminiException
 import dev.xiaonuoboard.app.ai.GeminiImageClient
@@ -460,5 +461,142 @@ class GeminiImageClientTest {
             assertEquals(403, e.httpCode)
         }
         assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun vertexAiConfigUrlsAndDefaults() {
+        val defaultCfg = GeminiConfig(apiKey = "k", apiMode = GeminiApiMode.VERTEX_AI)
+        assertEquals(GeminiModels.DEFAULT_VERTEX_BASE_URL, defaultCfg.normalizedBaseUrl)
+        assertEquals(
+            "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-nano-banana-2.1:generateContent",
+            defaultCfg.generateContentUrl(),
+        )
+        assertEquals(
+            "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-nano-banana-2.1:countTokens",
+            defaultCfg.countTokensUrl(),
+        )
+
+        val proxyTrailingV1 = GeminiConfig(
+            apiKey = "k",
+            baseUrl = "https://proxy.example.com/v1/",
+            model = "models/gemini-3-pro-image",
+            apiMode = GeminiApiMode.VERTEX_AI,
+        )
+        assertEquals(
+            "https://proxy.example.com/v1/publishers/google/models/gemini-3-pro-image:generateContent",
+            proxyTrailingV1.generateContentUrl(),
+        )
+        assertEquals(
+            "https://proxy.example.com/v1/publishers/google/models/gemini-3-pro-image:countTokens",
+            proxyTrailingV1.countTokensUrl(),
+        )
+
+        val projectLoc = GeminiConfig(
+            apiKey = "k",
+            baseUrl = "https://proxy.example.com/v1/projects/p1/locations/us-central1/",
+            model = "gemini-nano-banana-2.1",
+            apiMode = GeminiApiMode.VERTEX_AI,
+        )
+        assertEquals(
+            "https://proxy.example.com/v1/projects/p1/locations/us-central1/publishers/google/models/gemini-nano-banana-2.1:generateContent",
+            projectLoc.generateContentUrl(),
+        )
+
+        val blankBase = GeminiConfig(apiKey = "k", baseUrl = "  ", apiMode = GeminiApiMode.VERTEX_AI)
+        assertEquals(GeminiModels.DEFAULT_VERTEX_BASE_URL, blankBase.normalizedBaseUrl)
+    }
+
+    @Test
+    fun vertexAiGenerateSendsFullSafetyImageConfigAndCamelCaseInlineData() {
+        server.enqueue(imageResponse())
+        val vc = GeminiImageClient({
+            GeminiConfig(apiKey = "v-key", baseUrl = server.url("/").toString(), apiMode = GeminiApiMode.VERTEX_AI)
+        })
+        val result = vc.generate("draw elsa", listOf(InlineImage("image/jpeg", png)))
+        assertArrayEquals(png, result.firstImage.bytes)
+
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/v1/publishers/google/models/gemini-nano-banana-2.1:generateContent", req.path)
+        assertEquals("v-key", req.getHeader("x-goog-api-key"))
+
+        val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
+        val parts = body["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray
+        val inline = parts[0].jsonObject["inlineData"]!!.jsonObject
+        assertEquals("image/jpeg", inline["mimeType"]!!.jsonPrimitive.content)
+        assertEquals(Base64.getEncoder().encodeToString(png), inline["data"]!!.jsonPrimitive.content)
+        assertEquals(null, parts[0].jsonObject["inline_data"])
+
+        val safety = body["safetySettings"]!!.jsonArray
+        assertEquals(10, safety.size)
+        for (item in safety) {
+            assertEquals("OFF", item.jsonObject["threshold"]!!.jsonPrimitive.content)
+        }
+        val imageCfg = body["generationConfig"]!!.jsonObject["imageConfig"]!!.jsonObject
+        assertEquals("3:4", imageCfg["aspectRatio"]!!.jsonPrimitive.content)
+        assertEquals("ALLOW_ALL", imageCfg["personGeneration"]!!.jsonPrimitive.content)
+        assertEquals("ALLOW_PROMINENT_PEOPLE", imageCfg["prominentPeople"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun vertexAiGenerateFallsBackFromVertexFullOnHttp400() {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"code":400,"message":"personGeneration unsupported"}}"""))
+        server.enqueue(imageResponse())
+        server.enqueue(imageResponse())
+
+        val vc = GeminiImageClient({
+            GeminiConfig(apiKey = "v-key", baseUrl = server.url("/").toString(), apiMode = GeminiApiMode.VERTEX_AI)
+        })
+        assertArrayEquals(png, vc.generate("x").firstImage.bytes)
+        assertEquals(2, server.requestCount)
+
+        val body1 = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(10, body1["safetySettings"]!!.jsonArray.size)
+        assertEquals("ALLOW_ALL", body1["generationConfig"]!!.jsonObject["imageConfig"]!!.jsonObject["personGeneration"]!!.jsonPrimitive.content)
+
+        val body2 = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(5, body2["safetySettings"]!!.jsonArray.size)
+        assertEquals(null, body2["generationConfig"]!!.jsonObject["imageConfig"]!!.jsonObject["personGeneration"])
+        assertEquals(null, body2["generationConfig"]!!.jsonObject["imageConfig"]!!.jsonObject["prominentPeople"])
+
+        // Cached per (host, apiMode, model): next call starts straight at OFF.
+        assertArrayEquals(png, vc.generate("y").firstImage.bytes)
+        assertEquals(3, server.requestCount)
+        val body3 = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(5, body3["safetySettings"]!!.jsonArray.size)
+    }
+
+    @Test
+    fun vertexAiGenerateTextUsesVertexEndpointAndCamelCaseInlineData() {
+        val audio = byteArrayOf(5, 6, 7, 8)
+        server.enqueue(textResponse("""{"ok":true}"""))
+        val vc = GeminiImageClient({
+            GeminiConfig(apiKey = "v-key", baseUrl = server.url("/").toString(), apiMode = GeminiApiMode.VERTEX_AI)
+        })
+        assertEquals("""{"ok":true}""", vc.generateText("gemini-3.1-flash-lite", "hi", listOf(InlineImage("audio/mp4", audio))))
+
+        val req = server.takeRequest()
+        assertEquals("/v1/publishers/google/models/gemini-3.1-flash-lite:generateContent", req.path)
+        val parts = Json.parseToJsonElement(req.body.readUtf8()).jsonObject["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray
+        val inline = parts[0].jsonObject["inlineData"]!!.jsonObject
+        assertEquals("audio/mp4", inline["mimeType"]!!.jsonPrimitive.content)
+        assertEquals(null, parts[0].jsonObject["inline_data"])
+    }
+
+    @Test
+    fun vertexAiConnectivityTestPostsCountTokens() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"totalTokens":1}"""))
+        val vc = GeminiImageClient({
+            GeminiConfig(apiKey = "v-key", baseUrl = server.url("/").toString(), apiMode = GeminiApiMode.VERTEX_AI)
+        })
+        val msg = vc.testConnectivity()
+        assertTrue(msg.contains("gemini-nano-banana-2.1"))
+
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/v1/publishers/google/models/gemini-nano-banana-2.1:countTokens", req.path)
+        assertEquals("v-key", req.getHeader("x-goog-api-key"))
+        val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
+        assertEquals("ping", body["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content)
     }
 }

@@ -170,6 +170,10 @@ interface AppStrings {
     val settingsGeminiTitle: String
     val settingsApiKeyLabel: String
     val settingsBaseUrlLabel: String
+    val settingsApiModeLabel: String
+    val settingsApiModeGemini: String
+    val settingsApiModeVertex: String
+    val settingsApiModeDesc: String
     val settingsModelLabel: String
     val settingsCustomModelPlaceholder: String
     val settingsSaved: String
@@ -602,6 +606,10 @@ override val language = ResolvedLanguage.ZH
     override val settingsGeminiTitle = "Gemini AI 生图配置"
     override val settingsApiKeyLabel = "API Key（仅保存在本机）"
     override val settingsBaseUrlLabel = "自定义 Base URL 代理（选填）"
+    override val settingsApiModeLabel = "接口模式"
+    override val settingsApiModeGemini = "Gemini API (v1beta)"
+    override val settingsApiModeVertex = "Vertex AI (v1)"
+    override val settingsApiModeDesc = "与生图和语音理解共用 API Key 和 Base URL；Vertex AI 模式支持完整安全参数设置。"
     override val settingsModelLabel = "模型"
     override val settingsCustomModelPlaceholder = "自定义模型名，如 gemini-xxx-image"
     override val settingsSaved = "✓ 已保存"
@@ -932,6 +940,10 @@ override val language = ResolvedLanguage.EN
     override val settingsGeminiTitle = "Gemini AI Image Generation"
     override val settingsApiKeyLabel = "API Key (stored locally only)"
     override val settingsBaseUrlLabel = "Custom Base URL Proxy (optional)"
+    override val settingsApiModeLabel = "API Endpoint"
+    override val settingsApiModeGemini = "Gemini API (v1beta)"
+    override val settingsApiModeVertex = "Vertex AI (v1)"
+    override val settingsApiModeDesc = "Shares API Key and Base URL across image and voice models; Vertex AI mode enables full safety parameters."
     override val settingsModelLabel = "Model"
     override val settingsCustomModelPlaceholder = "Custom model ID, e.g. gemini-xxx-image"
     override val settingsSaved = "✓ Saved"
@@ -1262,6 +1274,10 @@ override val language = ResolvedLanguage.JA
     override val settingsGeminiTitle = "Gemini AI 画像生成設定"
     override val settingsApiKeyLabel = "API Key（端末内のみに保存）"
     override val settingsBaseUrlLabel = "カスタム Base URL プロキシ（任意）"
+    override val settingsApiModeLabel = "API エンドポイント"
+    override val settingsApiModeGemini = "Gemini API (v1beta)"
+    override val settingsApiModeVertex = "Vertex AI (v1)"
+    override val settingsApiModeDesc = "画像生成と音声理解で API Key と Base URL を共有します。Vertex AI モードでは完全な安全パラメータを使用します。"
     override val settingsModelLabel = "モデル"
     override val settingsCustomModelPlaceholder = "カスタムモデル名（例：gemini-xxx-image）"
     override val settingsSaved = "✓ 保存しました"

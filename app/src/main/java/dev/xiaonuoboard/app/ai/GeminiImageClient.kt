@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit
 object GeminiModels {
     const val DEFAULT = "gemini-nano-banana-2.1"
     const val DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com"
+    const val DEFAULT_VERTEX_BASE_URL = "https://aiplatform.googleapis.com"
 
     data class Option(val id: String, val baseLabel: String, val isDefault: Boolean = false) {
         fun label(strings: AppStrings = AppI18n.strings()): String =
@@ -65,26 +66,59 @@ object UnderstandingModels {
     }
 }
 
+enum class GeminiApiMode { GEMINI_API, VERTEX_AI }
+
 data class GeminiConfig(
     val apiKey: String,
     val baseUrl: String = GeminiModels.DEFAULT_BASE_URL,
     val model: String = GeminiModels.DEFAULT,
+    val apiMode: GeminiApiMode = GeminiApiMode.GEMINI_API,
 ) {
-    /** Normalized base URL: blank → default, trailing slashes and a trailing `/v1beta` removed. */
+    /** Normalized base URL: blank → default for [apiMode], trailing slashes and version suffixes removed (preserving project/location paths). */
     val normalizedBaseUrl: String
         get() {
-            var b = baseUrl.trim().ifBlank { GeminiModels.DEFAULT_BASE_URL }.trimEnd('/')
-            if (b.endsWith("/v1beta")) b = b.removeSuffix("/v1beta")
+            var b = baseUrl.trim().trimEnd('/')
+            if (b.isBlank() || (apiMode == GeminiApiMode.VERTEX_AI && b.equals(GeminiModels.DEFAULT_BASE_URL, ignoreCase = true))) {
+                b = if (apiMode == GeminiApiMode.VERTEX_AI) GeminiModels.DEFAULT_VERTEX_BASE_URL else GeminiModels.DEFAULT_BASE_URL
+            }
+            if (apiMode == GeminiApiMode.VERTEX_AI && b.endsWith("/publishers/google")) {
+                b = b.removeSuffix("/publishers/google")
+            }
+            if (!VERTEX_PROJECT_LOCATION_REGEX.containsMatchIn(b)) {
+                b = when {
+                    b.endsWith("/v1beta1") -> b.removeSuffix("/v1beta1")
+                    b.endsWith("/v1beta") -> b.removeSuffix("/v1beta")
+                    apiMode == GeminiApiMode.VERTEX_AI && b.endsWith("/v1") -> b.removeSuffix("/v1")
+                    else -> b
+                }
+            }
             return b
         }
 
     val normalizedModel: String get() = model.trim().removePrefix("models/").ifBlank { GeminiModels.DEFAULT }
 
+    fun modelResourceUrl(modelId: String = normalizedModel): String {
+        val normalized = modelId.trim().removePrefix("models/").ifBlank { normalizedModel }
+        return when (apiMode) {
+            GeminiApiMode.GEMINI_API -> "$normalizedBaseUrl/v1beta/models/$normalized"
+            GeminiApiMode.VERTEX_AI -> {
+                if (VERTEX_PROJECT_LOCATION_REGEX.containsMatchIn(normalizedBaseUrl)) {
+                    "$normalizedBaseUrl/publishers/google/models/$normalized"
+                } else {
+                    "$normalizedBaseUrl/v1/publishers/google/models/$normalized"
+                }
+            }
+        }
+    }
+
     fun generateContentUrl(): String = generateContentUrl(normalizedModel)
 
-    fun generateContentUrl(modelId: String): String {
-        val normalized = modelId.trim().removePrefix("models/").ifBlank { normalizedModel }
-        return "$normalizedBaseUrl/v1beta/models/$normalized:generateContent"
+    fun generateContentUrl(modelId: String): String = "${modelResourceUrl(modelId)}:generateContent"
+
+    fun countTokensUrl(modelId: String = normalizedModel): String = "${modelResourceUrl(modelId)}:countTokens"
+
+    companion object {
+        private val VERTEX_PROJECT_LOCATION_REGEX = Regex("/v1(?:beta1)?/projects/[^/]+/locations/[^/]+$")
     }
 }
 
@@ -124,8 +158,10 @@ data class GeminiResult(
     }
 }
 
-/** Safety payload levels for v1beta image requests; falls back on HTTP 400 and caches per (host, model). */
+/** Safety payload levels for image requests; falls back on HTTP 400 and caches per (host, mode, model). */
 enum class ImageSafetyProfile {
+    /** Vertex AI full profile: 10 safety categories set to OFF + personGeneration + prominentPeople. */
+    VERTEX_FULL,
     /** 5 standard v1beta safety categories set to OFF. */
     OFF,
     /** 5 standard v1beta safety categories set to BLOCK_NONE. */
@@ -135,9 +171,9 @@ enum class ImageSafetyProfile {
 }
 
 /**
- * Minimal direct-HTTP Gemini image client:
- * `POST {baseUrl}/v1beta/models/{model}:generateContent` with header `x-goog-api-key`,
- * `generationConfig.responseModalities = ["IMAGE","TEXT"]`. Works with custom reverse proxies.
+ * Minimal direct-HTTP Gemini image client supporting both Gemini API (`v1beta`) and Vertex AI (`v1`)
+ * with header `x-goog-api-key` and `generationConfig.responseModalities = ["IMAGE","TEXT"]`.
+ * Works with custom reverse proxies.
  */
 class GeminiImageClient(
     private val configProvider: () -> GeminiConfig,
@@ -151,7 +187,10 @@ class GeminiImageClient(
         images: List<InlineImage>,
         aspectRatio: String? = "3:4",
         safetyProfile: ImageSafetyProfile = ImageSafetyProfile.OFF,
+        apiMode: GeminiApiMode = GeminiApiMode.GEMINI_API,
     ): String {
+        val inlineKey = if (apiMode == GeminiApiMode.VERTEX_AI) "inlineData" else "inline_data"
+        val mimeKey = if (apiMode == GeminiApiMode.VERTEX_AI) "mimeType" else "mime_type"
         val body = buildJsonObject {
             putJsonArray("contents") {
                 add(buildJsonObject {
@@ -159,8 +198,8 @@ class GeminiImageClient(
                     putJsonArray("parts") {
                         for (img in images) {
                             add(buildJsonObject {
-                                putJsonObject("inline_data") {
-                                    put("mime_type", img.mimeType)
+                                putJsonObject(inlineKey) {
+                                    put(mimeKey, img.mimeType)
                                     put("data", Base64.getEncoder().encodeToString(img.bytes))
                                 }
                             })
@@ -169,14 +208,15 @@ class GeminiImageClient(
                     }
                 })
             }
-            val threshold = when (safetyProfile) {
-                ImageSafetyProfile.OFF -> "OFF"
-                ImageSafetyProfile.BLOCK_NONE -> "BLOCK_NONE"
-                ImageSafetyProfile.NONE -> null
+            val (categories, threshold) = when (safetyProfile) {
+                ImageSafetyProfile.VERTEX_FULL -> SAFETY_CATEGORIES_VERTEX to "OFF"
+                ImageSafetyProfile.OFF -> SAFETY_CATEGORIES to "OFF"
+                ImageSafetyProfile.BLOCK_NONE -> SAFETY_CATEGORIES to "BLOCK_NONE"
+                ImageSafetyProfile.NONE -> emptyList<String>() to null
             }
             if (threshold != null) {
                 putJsonArray("safetySettings") {
-                    for (cat in SAFETY_CATEGORIES) {
+                    for (cat in categories) {
                         add(buildJsonObject {
                             put("category", cat)
                             put("threshold", threshold)
@@ -186,8 +226,14 @@ class GeminiImageClient(
             }
             putJsonObject("generationConfig") {
                 put("responseModalities", buildJsonArray { add(JsonPrimitive("IMAGE")); add(JsonPrimitive("TEXT")) })
-                if (aspectRatio != null) {
-                    putJsonObject("imageConfig") { put("aspectRatio", aspectRatio) }
+                if (aspectRatio != null || safetyProfile == ImageSafetyProfile.VERTEX_FULL) {
+                    putJsonObject("imageConfig") {
+                        if (aspectRatio != null) put("aspectRatio", aspectRatio)
+                        if (safetyProfile == ImageSafetyProfile.VERTEX_FULL) {
+                            put("personGeneration", "ALLOW_ALL")
+                            put("prominentPeople", "ALLOW_PROMINENT_PEOPLE")
+                        }
+                    }
                 }
             }
         }
@@ -199,7 +245,10 @@ class GeminiImageClient(
         inline: List<InlineImage> = emptyList(),
         jsonOutput: Boolean = true,
         thinkingLevel: String? = null,
+        apiMode: GeminiApiMode = GeminiApiMode.GEMINI_API,
     ): String {
+        val inlineKey = if (apiMode == GeminiApiMode.VERTEX_AI) "inlineData" else "inline_data"
+        val mimeKey = if (apiMode == GeminiApiMode.VERTEX_AI) "mimeType" else "mime_type"
         val body = buildJsonObject {
             putJsonArray("contents") {
                 add(buildJsonObject {
@@ -207,8 +256,8 @@ class GeminiImageClient(
                     putJsonArray("parts") {
                         for (media in inline) {
                             add(buildJsonObject {
-                                putJsonObject("inline_data") {
-                                    put("mime_type", media.mimeType)
+                                putJsonObject(inlineKey) {
+                                    put(mimeKey, media.mimeType)
                                     put("data", Base64.getEncoder().encodeToString(media.bytes))
                                 }
                             })
@@ -255,11 +304,11 @@ class GeminiImageClient(
         for (attempt in 0..1) {
             val started = System.nanoTime()
             DiagLog.log(DiagLog.AI) {
-                "text start model=$normalizedModel host=$host inputs=${inline.size} json=$jsonOutput thinking=${level ?: "none"} attempt=${attempt + 1}"
+                "text start mode=${cfg.apiMode.name} model=$normalizedModel host=$host inputs=${inline.size} json=$jsonOutput thinking=${level ?: "none"} attempt=${attempt + 1}"
             }
             val request = try {
                 buildRequest(cfg, url, s) {
-                    post(buildTextRequestBody(prompt, inline, jsonOutput, level).toRequestBody(JSON_MEDIA))
+                    post(buildTextRequestBody(prompt, inline, jsonOutput, level, cfg.apiMode).toRequestBody(JSON_MEDIA))
                 }
             } catch (e: GeminiException) {
                 DiagLog.log(DiagLog.AI) { "text build_err model=$normalizedModel err=${safeDiagError(e.message)}" }
@@ -323,18 +372,30 @@ class GeminiImageClient(
             DiagLog.log(DiagLog.AI) { "generate err model=$model reason=missing_api_key" }
             throw GeminiException(s.geminiMissingApiKeySettings)
         }
-        val profiles = ImageSafetyProfile.entries
-        val cacheKey = "$host|$model"
-        val startIdx = acceptedSafety[cacheKey]?.ordinal ?: 0
+        val profiles = when (cfg.apiMode) {
+            GeminiApiMode.VERTEX_AI -> listOf(
+                ImageSafetyProfile.VERTEX_FULL,
+                ImageSafetyProfile.OFF,
+                ImageSafetyProfile.BLOCK_NONE,
+                ImageSafetyProfile.NONE,
+            )
+            GeminiApiMode.GEMINI_API -> listOf(
+                ImageSafetyProfile.OFF,
+                ImageSafetyProfile.BLOCK_NONE,
+                ImageSafetyProfile.NONE,
+            )
+        }
+        val cacheKey = "$host|${cfg.apiMode.name}|$model"
+        val startIdx = profiles.indexOf(acceptedSafety[cacheKey]).coerceAtLeast(0)
         for (i in startIdx until profiles.size) {
             val profile = profiles[i]
             val started = System.nanoTime()
             DiagLog.log(DiagLog.AI) {
-                "generate start model=$model host=$host inputs=${images.size} aspect=${aspectRatio ?: "none"} safety=${profile.name}"
+                "generate start mode=${cfg.apiMode.name} model=$model host=$host inputs=${images.size} aspect=${aspectRatio ?: "none"} safety=${profile.name}"
             }
             val request = try {
                 buildRequest(cfg, cfg.generateContentUrl(), s) {
-                    post(buildRequestBody(prompt, images, aspectRatio, profile).toRequestBody(JSON_MEDIA))
+                    post(buildRequestBody(prompt, images, aspectRatio, profile, cfg.apiMode).toRequestBody(JSON_MEDIA))
                 }
             } catch (e: GeminiException) {
                 DiagLog.log(DiagLog.AI) { "generate build_err model=$model err=${safeDiagError(e.message)}" }
@@ -352,12 +413,12 @@ class GeminiImageClient(
                     val errMsg = errorMessage(resp.code, text, s)
                     if (resp.code == 400 && i < profiles.lastIndex) {
                         DiagLog.log(DiagLog.AI) {
-                            "generate retry_safety model=$model from=${profile.name} to=${profiles[i + 1].name} code=400 dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(errMsg)}"
+                            "generate retry_safety mode=${cfg.apiMode.name} model=$model from=${profile.name} to=${profiles[i + 1].name} code=400 dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(errMsg)}"
                         }
                         return@use null
                     }
                     DiagLog.log(DiagLog.AI) {
-                        "generate http_err model=$model code=${resp.code} safety=${profile.name} dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(errMsg)}"
+                        "generate http_err mode=${cfg.apiMode.name} model=$model code=${resp.code} safety=${profile.name} dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(errMsg)}"
                     }
                     throw GeminiException(errMsg, resp.code)
                 }
@@ -365,7 +426,7 @@ class GeminiImageClient(
                     parseResponse(text, s).also { res ->
                         acceptedSafety[cacheKey] = profile
                         DiagLog.log(DiagLog.AI) {
-                            "generate ok model=$model images=${res.images.size} textLen=${res.text.length} finish=${finishToken(res.finishReason)} safety=${profile.name} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                            "generate ok mode=${cfg.apiMode.name} model=$model images=${res.images.size} textLen=${res.text.length} finish=${finishToken(res.finishReason)} safety=${profile.name} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
                         }
                         if (res.images.isEmpty() && res.finishMessage.isNotBlank()) {
                             DiagLog.log(DiagLog.AI) { "generate no_image model=$model msg=${safeDiagError(res.finishMessage)}" }
@@ -435,7 +496,9 @@ class GeminiImageClient(
     }
 
     /**
-     * Connectivity check: verifies key + base URL + model by calling `GET {base}/v1beta/models/{model}`.
+     * Connectivity check:
+     * - Gemini API (`v1beta`): `GET {base}/v1beta/models/{model}`.
+     * - Vertex AI (`v1`): `POST {base}/v1/publishers/google/models/{model}:countTokens`.
      * Returns a human-readable status line.
      */
     fun testConnectivity(s: AppStrings = AppI18n.strings()): String {
@@ -443,33 +506,41 @@ class GeminiImageClient(
         val model = cfg.normalizedModel
         val host = sanitizedHost(cfg.normalizedBaseUrl)
         if (cfg.apiKey.isBlank()) {
-            DiagLog.log(DiagLog.AI) { "ping err model=$model reason=missing_api_key" }
+            DiagLog.log(DiagLog.AI) { "ping err mode=${cfg.apiMode.name} model=$model reason=missing_api_key" }
             throw GeminiException(s.geminiMissingApiKeyShort)
         }
         val started = System.nanoTime()
-        DiagLog.log(DiagLog.AI) { "ping start model=$model host=$host" }
+        DiagLog.log(DiagLog.AI) { "ping start mode=${cfg.apiMode.name} model=$model host=$host" }
         val request = try {
-            buildRequest(cfg, "${cfg.normalizedBaseUrl}/v1beta/models/$model", s) { get() }
+            when (cfg.apiMode) {
+                GeminiApiMode.GEMINI_API -> buildRequest(cfg, cfg.modelResourceUrl(model), s) { get() }
+                GeminiApiMode.VERTEX_AI -> buildRequest(cfg, cfg.countTokensUrl(model), s) {
+                    post("""{"contents":[{"role":"user","parts":[{"text":"ping"}]}]}""".toRequestBody(JSON_MEDIA))
+                }
+            }
         } catch (e: GeminiException) {
-            DiagLog.log(DiagLog.AI) { "ping build_err model=$model err=${safeDiagError(e.message)}" }
+            DiagLog.log(DiagLog.AI) { "ping build_err mode=${cfg.apiMode.name} model=$model err=${safeDiagError(e.message)}" }
             throw e
         }
         val response = try {
             http.newCall(request).execute()
         } catch (e: IOException) {
-            DiagLog.log(DiagLog.AI) { "ping net_err model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
+            DiagLog.log(DiagLog.AI) { "ping net_err mode=${cfg.apiMode.name} model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
             throw GeminiException(s.geminiNetworkFailed(e.message), cause = e)
         }
         response.use { resp ->
             val text = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                DiagLog.log(DiagLog.AI) { "ping http_err model=$model code=${resp.code} dur=${DiagLog.ms(System.nanoTime() - started)}ms" }
-                throw GeminiException(errorMessage(resp.code, text, s), resp.code)
+                val errMsg = errorMessage(resp.code, text, s)
+                DiagLog.log(DiagLog.AI) {
+                    "ping http_err mode=${cfg.apiMode.name} model=$model code=${resp.code} dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(errMsg)}"
+                }
+                throw GeminiException(errMsg, resp.code)
             }
             val name = runCatching {
                 json.parseToJsonElement(text).jsonObject["displayName"]?.jsonPrimitive?.contentOrNull
             }.getOrNull()
-            DiagLog.log(DiagLog.AI) { "ping ok model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms" }
+            DiagLog.log(DiagLog.AI) { "ping ok mode=${cfg.apiMode.name} model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms" }
             return s.geminiConnectSuccess(name ?: model)
         }
     }
@@ -525,6 +596,14 @@ class GeminiImageClient(
             "HARM_CATEGORY_SEXUALLY_EXPLICIT",
             "HARM_CATEGORY_HARASSMENT",
             "HARM_CATEGORY_CIVIC_INTEGRITY",
+        )
+
+        val SAFETY_CATEGORIES_VERTEX = SAFETY_CATEGORIES + listOf(
+            "HARM_CATEGORY_IMAGE_HATE",
+            "HARM_CATEGORY_IMAGE_DANGEROUS_CONTENT",
+            "HARM_CATEGORY_IMAGE_HARASSMENT",
+            "HARM_CATEGORY_IMAGE_SEXUALLY_EXPLICIT",
+            "HARM_CATEGORY_JAILBREAK",
         )
 
         fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()

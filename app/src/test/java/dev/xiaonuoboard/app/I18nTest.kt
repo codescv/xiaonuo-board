@@ -32,8 +32,8 @@ class I18nTest {
 
     /** Technical proper nouns / identifiers permitted alongside CJK/Kana in localized UI strings. */
     private val allowedAsciiTokens = setOf(
-        "AI", "Agent", "BOOX", "Onyx", "REGAL", "EPD", "TouchHelper", "Gemini", "GitHub", "OTA",
-        "PNG", "APK", "SDK", "API", "Key", "Base", "URL", "SHA-256", "SHA", "HTTP",
+        "AI", "Agent", "BOOX", "Onyx", "REGAL", "EPD", "TouchHelper", "Gemini", "Vertex", "GitHub", "OTA",
+        "PNG", "APK", "SDK", "API", "Key", "Base", "URL", "SHA-256", "SHA", "HTTP", "v1beta", "v1",
         "Android", "Releases", "1-bit", "bit", "arm64", "https", "candidates",
         "gemini-xxx-image", "gemini", "xxx", "image", "v", "A", "Z", "Aa", "Bb", "Cc", "Dd", "Ee",
         "Ff", "Gg", "Hh", "Ii", "Jj", "Kk", "Ll", "Mm", "Nn", "Oo", "Pp", "Qq", "Rr", "Ss", "Tt",
