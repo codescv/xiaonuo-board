@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.sp
 import dev.xiaonuoboard.app.AppContainer
 import dev.xiaonuoboard.app.data.Artwork
 import dev.xiaonuoboard.app.data.BitmapIO
+import dev.xiaonuoboard.app.data.CanvasMode
 import dev.xiaonuoboard.app.data.GalleryExporter
+import dev.xiaonuoboard.app.engine.CanvasSpec
 import dev.xiaonuoboard.app.i18n.LocalAppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,14 +39,15 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 
-/** Gallery card: thumbnail, title #copy, status, continue / fresh copy / export PNG / delete. */
+/** Gallery card: thumbnail, title #copy, status, continue coloring / continue drawing / export PNG / delete. */
 @Composable
 fun ArtworkCard(
     container: AppContainer,
     art: Artwork,
     modifier: Modifier,
     onOpen: () -> Unit,
-    onFresh: () -> Unit,
+    onContinueColoring: () -> Unit,
+    onContinueDrawing: () -> Unit,
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
@@ -60,7 +63,11 @@ fun ArtworkCard(
     ) {
         Box(Modifier.weight(1f).fillMaxWidth().einkClick(onClick = onOpen)) {
             FileThumb(container.artworks.thumbFile(art.id), art.updatedAt, Modifier.fillMaxSize())
-            if (art.completed) {
+            if (art.mode == CanvasMode.DRAWING) {
+                Box(Modifier.align(Alignment.TopStart).background(Eink.Ink, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    Text(s.badgeDrawing, color = Eink.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            } else if (art.completed) {
                 StarBadge(s.badgeCompleted, Modifier.align(Alignment.TopStart), fontSize = 13)
             } else {
                 Box(Modifier.align(Alignment.TopStart).background(Eink.Ink, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
@@ -74,8 +81,8 @@ fun ArtworkCard(
             fontSize = 13.sp, color = Eink.Muted, maxLines = 1,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EinkButton(s.galleryContinue, modifier = Modifier.weight(1f), fontSize = 14, minHeight = 48.dp) { onOpen() }
-            EinkButton(s.galleryFreshCopy, modifier = Modifier.weight(1f), fontSize = 14, minHeight = 48.dp) { onFresh() }
+            EinkButton(s.galleryContinue, modifier = Modifier.weight(1f), fontSize = 14, minHeight = 48.dp) { onContinueColoring() }
+            EinkButton(s.galleryContinueDrawing, modifier = Modifier.weight(1f), fontSize = 14, minHeight = 48.dp) { onContinueDrawing() }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             EinkButton(s.galleryExportPng, modifier = Modifier.weight(1f), fontSize = 14, minHeight = 48.dp) {
@@ -110,8 +117,17 @@ fun ArtworkCard(
     }
 }
 
-/** Full-resolution composite (white + paint + line art) of a saved artwork for export. */
+/** Full-resolution composite (white + paint + optional line art) of a saved artwork for export. */
 fun renderArtwork(container: AppContainer, art: Artwork): Bitmap? {
+    if (art.mode == CanvasMode.DRAWING) {
+        val paint = container.artworks.loadPaint(art.id)
+            ?: Bitmap.createBitmap(CanvasSpec.WIDTH, CanvasSpec.HEIGHT, Bitmap.Config.ARGB_8888)
+        return try {
+            BitmapIO.composite(paint, null)
+        } finally {
+            paint.recycle()
+        }
+    }
     val page = container.pages.findPage(art.pageId) ?: return null
     val raw = BitmapIO.loadPageBitmap(page, ref = false) ?: return null
     val line = BitmapIO.fitToCanvas(raw)

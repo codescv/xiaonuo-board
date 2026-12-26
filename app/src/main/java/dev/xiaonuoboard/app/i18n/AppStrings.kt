@@ -36,6 +36,7 @@ interface AppStrings {
     val pagerNext: String
     val pagerInfoTemplate: String // %1$d current, %2$d pages, %3$d total
     val badgeCompleted: String
+    val badgeDrawing: String
 
     // Parent Gate Dialog
     val parentGateTitle: String
@@ -52,6 +53,9 @@ interface AppStrings {
     val canvasExportSuccessTemplate: String // %s = location
     val exportFailedTemplate: String // %s = error
     val canvasConfirmReset: String
+    val canvasModeColoring: String
+    val canvasModeDrawing: String
+    val cdSwitchCanvasMode: String
     val brushThin: String
     val brushMedium: String
     val brushThick: String
@@ -62,6 +66,7 @@ interface AppStrings {
     val galleryStatusExported: String
     val galleryStatusAutosaved: String
     val galleryContinue: String
+    val galleryContinueDrawing: String
     val galleryFreshCopy: String
     val galleryExportPng: String
     val galleryExporting: String
@@ -84,6 +89,11 @@ interface AppStrings {
     val promptDifficultyStandard: String
 
     val homeCharacters: String
+    val dataManageTitle: String
+    val dataTabPicturesTemplate: String // %d = count
+    val dataPicturesEmpty: String
+    val dataSourceAi: String
+    val dataSourceImported: String
     val homeNewWorkTitle: String
     val homeNewWorkSubtitle: String
     val homeWorksTitleTemplate: String // %d = count
@@ -105,6 +115,8 @@ interface AppStrings {
     val pickFilterAll: String
     val pickGenerateTitle: String
     val pickGenerateSubtitle: String
+    val pickImportTitle: String
+    val pickImportSubtitle: String
     val pickEmptyFiltered: String
     val genCharactersLabelTemplate: String // %d = max characters
     val genManage: String
@@ -186,6 +198,7 @@ interface AppStrings {
     val settingsBooxSdkEpdOnly: String
     val settingsBooxSdkFull: String
     val settingsBooxSdkDesc: String
+    val settingsBooxAutoDesc: String
     val settingsRefreshModeTitle: String
     val settingsRefreshRegalRec: String
     val settingsSoundTitle: String
@@ -423,6 +436,7 @@ interface AppStrings {
     fun updateFoundNoAsset(tag: String): String = String.format(language.toLocale(), updateFoundNoAssetTemplate, tag)
 
     fun homeWorksTitle(count: Int): String = String.format(language.toLocale(), homeWorksTitleTemplate, count)
+    fun dataTabPictures(count: Int): String = String.format(language.toLocale(), dataTabPicturesTemplate, count)
     fun charsTitle(count: Int): String = String.format(language.toLocale(), charsTitleTemplate, count)
     fun charsImportFailed(msg: String?): String = String.format(language.toLocale(), charsImportFailedTemplate, msg.orEmpty())
     fun charsImported(count: Int): String = String.format(language.toLocale(), charsImportedTemplate, count)
@@ -480,6 +494,7 @@ override val language = ResolvedLanguage.ZH
     override val pagerNext = "下一页"
     override val pagerInfoTemplate = "第 %1\$d / %2\$d 页 · 共 %3\$d 张"
     override val badgeCompleted = "已完成"
+    override val badgeDrawing = "画图"
 
     override val parentGateTitle = "家长验证"
     override val parentGatePromptTemplate = "请回答：%s"
@@ -494,6 +509,9 @@ override val language = ResolvedLanguage.ZH
     override val canvasExportSuccessTemplate = "✓ 已保存到相册 %s"
     override val exportFailedTemplate = "导出失败：%s"
     override val canvasConfirmReset = "确认清空?"
+    override val canvasModeColoring = "涂色 ⇄"
+    override val canvasModeDrawing = "画图 ⇄"
+    override val cdSwitchCanvasMode = "切换涂色与画图模式"
     override val brushThin = "细"
     override val brushMedium = "中"
     override val brushThick = "粗"
@@ -503,6 +521,7 @@ override val language = ResolvedLanguage.ZH
     override val galleryStatusExported = " · 已导出相册"
     override val galleryStatusAutosaved = " · 自动保存"
     override val galleryContinue = "继续涂"
+    override val galleryContinueDrawing = "继续画图"
     override val galleryFreshCopy = "新开重涂"
     override val galleryExportPng = "导出 PNG"
     override val galleryExporting = "导出中…"
@@ -523,7 +542,12 @@ override val language = ResolvedLanguage.ZH
     override val promptDifficultyEasy = "幼儿大色块"
     override val promptDifficultyStandard = "进阶细线"
 
-    override val homeCharacters = "参考图管理"
+    override val homeCharacters = "数据管理"
+    override val dataManageTitle = "数据管理"
+    override val dataTabPicturesTemplate = "图片库（%d）"
+    override val dataPicturesEmpty = "还没有已生成或导入的图片。"
+    override val dataSourceAi = "AI"
+    override val dataSourceImported = "导入"
     override val homeNewWorkTitle = "新建作品"
     override val homeNewWorkSubtitle = "选一张图片，或者让 AI 画一张"
     override val homeWorksTitleTemplate = "我的作品（%d）"
@@ -543,6 +567,8 @@ override val language = ResolvedLanguage.ZH
     override val pickFilterAll = "全部"
     override val pickGenerateTitle = "生成新图"
     override val pickGenerateSubtitle = "说一句话或打字，让 AI 画出来"
+    override val pickImportTitle = "导入图片"
+    override val pickImportSubtitle = "从相册或文件导入图片"
     override val pickEmptyFiltered = "这个人物还没有图片"
     override val genCharactersLabelTemplate = "画里的人物（最多 %d 个）"
     override val genManage = "管理人物"
@@ -622,6 +648,7 @@ override val language = ResolvedLanguage.ZH
     override val settingsBooxSdkEpdOnly = "仅墨水屏快刷"
     override val settingsBooxSdkFull = "完整（直绘）"
     override val settingsBooxSdkDesc = "「关闭 SDK」与未集成 SDK 时完全一致；「仅墨水屏快刷」实时显示真实颜色并保留不涂出线；「完整（直绘）」启用硬件手写层。"
+    override val settingsBooxAutoDesc = "涂色模式关闭 SDK，画图模式自动启用 BOOX SDK 硬件直绘。"
     override val settingsRefreshModeTitle = "默认刷新模式"
     override val settingsRefreshRegalRec = "REGAL 清晰（推荐）"
     override val settingsSoundTitle = "涂色音效与完成夸奖"
@@ -814,6 +841,7 @@ override val language = ResolvedLanguage.EN
     override val pagerNext = "Next"
     override val pagerInfoTemplate = "Page %1\$d / %2\$d · %3\$d total"
     override val badgeCompleted = "Done"
+    override val badgeDrawing = "Draw"
 
     override val parentGateTitle = "Parent Verification"
     override val parentGatePromptTemplate = "Answer: %s"
@@ -828,6 +856,9 @@ override val language = ResolvedLanguage.EN
     override val canvasExportSuccessTemplate = "✓ Saved to Gallery %s"
     override val exportFailedTemplate = "Export failed: %s"
     override val canvasConfirmReset = "Clear all?"
+    override val canvasModeColoring = "Color ⇄"
+    override val canvasModeDrawing = "Draw ⇄"
+    override val cdSwitchCanvasMode = "Switch coloring and drawing mode"
     override val brushThin = "Thin"
     override val brushMedium = "Medium"
     override val brushThick = "Thick"
@@ -837,6 +868,7 @@ override val language = ResolvedLanguage.EN
     override val galleryStatusExported = " · Exported"
     override val galleryStatusAutosaved = " · Auto-saved"
     override val galleryContinue = "Continue"
+    override val galleryContinueDrawing = "Draw"
     override val galleryFreshCopy = "Start Fresh"
     override val galleryExportPng = "Export PNG"
     override val galleryExporting = "Exporting…"
@@ -857,7 +889,12 @@ override val language = ResolvedLanguage.EN
     override val promptDifficultyEasy = "Large Regions"
     override val promptDifficultyStandard = "Detailed Lines"
 
-    override val homeCharacters = "Characters"
+    override val homeCharacters = "Data"
+    override val dataManageTitle = "Data Management"
+    override val dataTabPicturesTemplate = "Pictures (%d)"
+    override val dataPicturesEmpty = "No generated or imported pictures yet."
+    override val dataSourceAi = "AI"
+    override val dataSourceImported = "Import"
     override val homeNewWorkTitle = "New Artwork"
     override val homeNewWorkSubtitle = "Pick a picture or let AI draw one"
     override val homeWorksTitleTemplate = "My Artworks (%d)"
@@ -877,6 +914,8 @@ override val language = ResolvedLanguage.EN
     override val pickFilterAll = "All"
     override val pickGenerateTitle = "Make a New Picture"
     override val pickGenerateSubtitle = "Say it or type it and let AI draw"
+    override val pickImportTitle = "Import Image"
+    override val pickImportSubtitle = "Pick a picture from gallery or files"
     override val pickEmptyFiltered = "No pictures with this character yet"
     override val genCharactersLabelTemplate = "Characters in the picture (up to %d)"
     override val genManage = "Manage"
@@ -956,6 +995,7 @@ override val language = ResolvedLanguage.EN
     override val settingsBooxSdkEpdOnly = "EPD Fast Refresh"
     override val settingsBooxSdkFull = "Full (Raw Pen)"
     override val settingsBooxSdkDesc = "\"SDK Off\" uses standard Android drawing; \"EPD Fast Refresh\" keeps real colors and stay-inside-lines clipping; \"Full (Raw Pen)\" enables the hardware pen overlay."
+    override val settingsBooxAutoDesc = "SDK is off in Coloring mode and automatically enabled for low-latency pen drawing in Drawing mode."
     override val settingsRefreshModeTitle = "Default Refresh Mode"
     override val settingsRefreshRegalRec = "REGAL Crisp (Rec.)"
     override val settingsSoundTitle = "Coloring & Celebration Sounds"
@@ -1148,6 +1188,7 @@ override val language = ResolvedLanguage.JA
     override val pagerNext = "つぎへ"
     override val pagerInfoTemplate = "%1\$d / %2\$d ページ · 全 %3\$d 枚"
     override val badgeCompleted = "かんせい"
+    override val badgeDrawing = "お絵かき"
 
     override val parentGateTitle = "保護者確認"
     override val parentGatePromptTemplate = "こたえてね：%s"
@@ -1162,6 +1203,9 @@ override val language = ResolvedLanguage.JA
     override val canvasExportSuccessTemplate = "✓ ギャラリーに保存しました %s"
     override val exportFailedTemplate = "書き出し失敗：%s"
     override val canvasConfirmReset = "全部けす？"
+    override val canvasModeColoring = "ぬりえ ⇄"
+    override val canvasModeDrawing = "お絵かき ⇄"
+    override val cdSwitchCanvasMode = "ぬりえとお絵かきモードを切替"
     override val brushThin = "細"
     override val brushMedium = "中"
     override val brushThick = "太"
@@ -1171,6 +1215,7 @@ override val language = ResolvedLanguage.JA
     override val galleryStatusExported = " · 書き出し済"
     override val galleryStatusAutosaved = " · 自動保存"
     override val galleryContinue = "つづきから"
+    override val galleryContinueDrawing = "続けて描く"
     override val galleryFreshCopy = "新しくぬる"
     override val galleryExportPng = "PNG 書出"
     override val galleryExporting = "書き出し中…"
@@ -1191,7 +1236,12 @@ override val language = ResolvedLanguage.JA
     override val promptDifficultyEasy = "大きめパーツ"
     override val promptDifficultyStandard = "こまかめ線画"
 
-    override val homeCharacters = "キャラクター"
+    override val homeCharacters = "データ管理"
+    override val dataManageTitle = "データ管理"
+    override val dataTabPicturesTemplate = "画像（%d）"
+    override val dataPicturesEmpty = "生成または取り込んだ画像はまだありません。"
+    override val dataSourceAi = "AI"
+    override val dataSourceImported = "取込"
     override val homeNewWorkTitle = "新しい作品"
     override val homeNewWorkSubtitle = "絵をえらぶか AI に描いてもらう"
     override val homeWorksTitleTemplate = "わたしの作品（%d）"
@@ -1211,6 +1261,8 @@ override val language = ResolvedLanguage.JA
     override val pickFilterAll = "すべて"
     override val pickGenerateTitle = "新しい絵を作る"
     override val pickGenerateSubtitle = "話すか入力して AI に描いてもらう"
+    override val pickImportTitle = "画像を取り込む"
+    override val pickImportSubtitle = "ギャラリーやファイルから取り込む"
     override val pickEmptyFiltered = "このキャラクターの絵はまだありません"
     override val genCharactersLabelTemplate = "絵に出すキャラクター（%d 人まで）"
     override val genManage = "キャラクター管理"
@@ -1290,6 +1342,7 @@ override val language = ResolvedLanguage.JA
     override val settingsBooxSdkEpdOnly = "EPD 高速更新のみ"
     override val settingsBooxSdkFull = "フル（直描き）"
     override val settingsBooxSdkDesc = "「SDK オフ」は標準 Android 描画と同一；「EPD 高速更新のみ」は実色表示とはみ出し防止を維持；「フル（直描き）」はハードウェアペン層を有効にします。"
+    override val settingsBooxAutoDesc = "ぬりえモードでは SDK オフ、お絵かきモードでは BOOX SDK 直描きを自動有効化します。"
     override val settingsRefreshModeTitle = "デフォルト更新モード"
     override val settingsRefreshRegalRec = "REGAL くっきり（推奨）"
     override val settingsSoundTitle = "効果音とお祝いサウンド"

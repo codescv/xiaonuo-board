@@ -77,7 +77,7 @@ import kotlin.math.floor
 class ColoringCanvasView(
     context: Context,
     val controller: ColoringCanvasController,
-    private val lineOverlay: Bitmap,
+    private val lineOverlay: Bitmap?,
 ) : SurfaceView(context), SurfaceHolder.Callback {
 
     private val cw = controller.width
@@ -465,8 +465,7 @@ class ColoringCanvasView(
         pendingChromeRefreshHost = null
         OnyxEinkBridge.exitFastStroke(refresh = false)
         raw.hidePenLayer()
-        OnyxEinkBridge.enablePostGlobal(1)
-        OnyxEinkBridge.enablePost(hostView, 1)
+        OnyxEinkBridge.refreshHostUi(hostView, EinkMode.NORMAL)
     }
 
     private fun flushPendingChromeRefresh() {
@@ -1064,7 +1063,7 @@ class ColoringCanvasView(
      * actual locked rect (which Android may expand on a fresh buffer).
      */
     private fun renderToSurface(dirtyRect: Rect?): Boolean {
-        if (!surfaceValid || paintLayer.isReleased || lineOverlay.isRecycled) return false
+        if (!surfaceValid || paintLayer.isReleased || lineOverlay?.isRecycled == true) return false
         val w = effectiveWidth()
         val h = effectiveHeight()
         if (w <= 0 || h <= 0) return false
@@ -1117,8 +1116,10 @@ class ColoringCanvasView(
                     }
                 }
                 paintLayer.drawRegion(canvas, bitmapPaint, dirtyCanvas)
-                srcSubRect.set(dirtyCanvas.left, dirtyCanvas.top, dirtyCanvas.right, dirtyCanvas.bottom)
-                canvas.drawBitmap(lineOverlay, srcSubRect, srcSubRect, linePaint)
+                lineOverlay?.let { overlay ->
+                    srcSubRect.set(dirtyCanvas.left, dirtyCanvas.top, dirtyCanvas.right, dirtyCanvas.bottom)
+                    canvas.drawBitmap(overlay, srcSubRect, srcSubRect, linePaint)
+                }
             }
             canvas.drawRect(0f, 0f, cw.toFloat(), ch.toFloat(), borderPaint)
             canvas.restore()

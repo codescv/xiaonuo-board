@@ -41,7 +41,8 @@ fun HomeScreen(
     container: AppContainer,
     onNewWork: () -> Unit,
     onOpenArtwork: (Artwork) -> Unit,
-    onFreshCopy: (String) -> Unit,
+    onContinueColoring: (Artwork) -> Unit,
+    onContinueDrawing: (Artwork) -> Unit,
     onOpenCharacters: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -86,7 +87,14 @@ fun HomeScreen(
             if (item == null) {
                 NewWorkCard(mod, onNewWork)
             } else {
-                ArtworkCard(container, item, mod, onOpen = { onOpenArtwork(item) }, onFresh = { onFreshCopy(item.pageId) })
+                ArtworkCard(
+                    container,
+                    item,
+                    mod,
+                    onOpen = { onOpenArtwork(item) },
+                    onContinueColoring = { onContinueColoring(item) },
+                    onContinueDrawing = { onContinueDrawing(item) },
+                )
             }
         }
         Pager(current, pageCount, works.size) { pageIndex = it }

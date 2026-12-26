@@ -2,8 +2,6 @@ package dev.xiaonuoboard.app.ui
 
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,16 +33,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xiaonuoboard.app.AppContainer
 import dev.xiaonuoboard.app.BuildConfig
-import dev.xiaonuoboard.app.ai.AiPipeline
 import dev.xiaonuoboard.app.ai.GeminiApiMode
 import dev.xiaonuoboard.app.ai.GeminiModels
 import dev.xiaonuoboard.app.ai.UnderstandingModels
-import dev.xiaonuoboard.app.data.BitmapIO
 import dev.xiaonuoboard.app.data.DiagLogExporter
 import dev.xiaonuoboard.app.data.persistGeminiDraftIfDirty
-import dev.xiaonuoboard.app.eink.BooxSdkMode
 import dev.xiaonuoboard.app.eink.DiagLog
-import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.eink.OnyxEinkBridge
 import dev.xiaonuoboard.app.i18n.AppLanguage
 import dev.xiaonuoboard.app.i18n.LocalAppStrings
@@ -58,9 +52,8 @@ import java.util.Locale
 
 /** Parent Settings (parent-locked). */
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (String) -> Unit) {
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     val s = LocalAppStrings.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by container.settings.settings.collectAsState()
     var apiKey by remember { mutableStateOf(settings.apiKey) }
@@ -68,44 +61,17 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
     var customModel by remember { mutableStateOf(if (GeminiModels.OPTIONS.none { it.id == settings.model }) settings.model else "") }
     var showKey by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
-    var importStatus by remember { mutableStateOf<String?>(null) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
 
     fun persist() {
         persistGeminiDraftIfDirty(container.settings, apiKey, baseUrl)
     }
 
-    // Persist dirty API key / Base URL edits on any screen exit (Android/BOOX system Back,
-    // onImported -> replaceTop, or dispose) without adding a BackHandler that could swallow
-    // modal Dialog dismissal (e.g. AgentFeedbackDialog).
+    // Persist dirty API key / Base URL edits on any screen exit (Android/BOOX system Back
+    // or dispose) without adding a BackHandler that could swallow modal Dialog dismissal.
     val latestPersist by rememberUpdatedState<() -> Unit>({ persist() })
     DisposableEffect(Unit) {
         onDispose { latestPersist() }
-    }
-
-    val importDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val currentStrings = s
-        importStatus = currentStrings.settingsImportBusy
-        scope.launch {
-            val page = withContext(Dispatchers.Default) {
-                runCatching {
-                    val bmp = BitmapIO.decodeUri(context, uri) ?: error(currentStrings.settingsImportDecodeError)
-                    val out = try { AiPipeline.importLocal(bmp, currentStrings) } finally { bmp.recycle() }
-                    try {
-                        val suffix = (System.currentTimeMillis() % 100000).toString()
-                        container.pages.saveCustomPage(currentStrings.settingsImportTitle(suffix), out.line, out.ref, "imported", out.regions)
-                    } finally {
-                        out.line.recycle()
-                        out.ref?.recycle()
-                    }
-                }
-            }
-            page.onSuccess {
-                persist()
-                onImported(it.id)
-            }.onFailure { importStatus = currentStrings.settingsImportFailed(it.message) }
-        }
     }
 
     Column(
@@ -218,35 +184,11 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
         EinkCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(s.settingsBooxCardTitle, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                // Real runtime state: BOOX hardware? SDK initialized? TouchHelper raw pen armed?
-                // Keying off settings.booxSdkMode & s.language ensures statusText recomposes immediately.
-                val booxStatus = remember(settings.booxSdkMode, s.language) { OnyxEinkBridge.statusText(s) }
+                val booxStatus = remember(s.language) {
+                    if (OnyxEinkBridge.isBooxDevice) s.settingsBooxAutoDesc else OnyxEinkBridge.statusText(s)
+                }
                 Text(booxStatus, fontSize = 14.sp, color = Eink.Muted)
                 OnyxEinkBridge.deviceDetail?.let { Text(s.settingsOnyxDevice(it), fontSize = 12.sp, color = Eink.Muted) }
-                Text(s.settingsBooxSdkModeTitle, fontWeight = FontWeight.Bold)
-                EinkSegmented(
-                    listOf(
-                        BooxSdkMode.OFF to s.settingsBooxSdkOff,
-                        BooxSdkMode.EPD_ONLY to s.settingsBooxSdkEpdOnly,
-                        BooxSdkMode.FULL to s.settingsBooxSdkFull,
-                    ),
-                    settings.booxSdkMode,
-                    fontSize = 15,
-                ) { mode ->
-                    OnyxEinkBridge.setSdkMode(mode)
-                    container.settings.update { it.copy(booxSdkMode = mode) }
-                }
-                Text(s.settingsBooxSdkDesc, fontSize = 12.sp, color = Eink.Muted)
-                Text(s.settingsRefreshModeTitle, fontWeight = FontWeight.Bold)
-                EinkSegmented(
-                    listOf(EinkMode.REGAL to s.settingsRefreshRegalRec, EinkMode.NORMAL to s.einkModeNormal, EinkMode.FAST to s.einkModeFast),
-                    settings.einkMode,
-                    fontSize = 15,
-                ) { m -> container.settings.update { it.copy(einkMode = m) } }
-                Text(s.settingsSoundTitle, fontWeight = FontWeight.Bold)
-                EinkSegmented(listOf(false to s.settingsSoundOff, true to s.settingsSoundOn), settings.soundEnabled) { on ->
-                    container.settings.update { it.copy(soundEnabled = on) }
-                }
                 Text(s.settingsPalmRejectionTitle, fontWeight = FontWeight.Bold)
                 EinkSegmented(listOf(false to s.settingsInputBoth, true to s.settingsInputStylusOnly), settings.stylusOnly) { on ->
                     container.settings.update { it.copy(stylusOnly = on) }
@@ -256,15 +198,6 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
                     container.settings.update { it.copy(stayInsideLines = on) }
                 }
                 DiagnosticsSection(container)
-            }
-        }
-
-        EinkCard(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(s.settingsImportTitle, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                Text(s.settingsImportDesc, fontSize = 14.sp, color = Eink.Muted)
-                EinkButton(s.settingsImportButton, Modifier.fillMaxWidth()) { importDoc.launch(arrayOf("image/*")) }
-                importStatus?.let { Text(it, fontWeight = FontWeight.Bold) }
             }
         }
 

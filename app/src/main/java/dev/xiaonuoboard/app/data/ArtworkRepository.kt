@@ -11,18 +11,22 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 @Serializable
+enum class CanvasMode { COLORING, DRAWING }
+
+@Serializable
 data class Artwork(
     val id: String,
     val pageId: String,
     val pageTitle: String,
-    /** Copy number of this template ("#1", "#2" …). */
+    /** Copy number of this template ("#1", "#2" …) scoped per [mode]. */
     val copyNo: Int,
     val createdAt: Long,
     val updatedAt: Long,
     val progress: Float = 0f,
     val exported: Boolean = false,
+    val mode: CanvasMode = CanvasMode.COLORING,
 ) {
-    val completed: Boolean get() = progress >= 0.9f
+    val completed: Boolean get() = mode == CanvasMode.COLORING && progress >= 0.9f
 }
 
 @Serializable
@@ -72,18 +76,19 @@ class ArtworkRepository internal constructor(
 
     fun get(id: String): Artwork? = state.value.firstOrNull { it.id == id }
 
-    fun latestFor(pageId: String): Artwork? = state.value.filter { it.pageId == pageId }.maxByOrNull { it.updatedAt }
+    fun latestFor(pageId: String, mode: CanvasMode? = null): Artwork? =
+        state.value.filter { it.pageId == pageId && (mode == null || it.mode == mode) }.maxByOrNull { it.updatedAt }
 
     fun hasWork(pageId: String): Boolean = state.value.any { it.pageId == pageId }
 
-    fun create(page: ColoringPage): Artwork = synchronized(lock) {
+    fun create(page: ColoringPage, mode: CanvasMode = CanvasMode.COLORING): Artwork = synchronized(lock) {
         val now = clock()
-        val copyNo = (state.value.filter { it.pageId == page.id }.maxOfOrNull { it.copyNo } ?: 0) + 1
+        val copyNo = (state.value.filter { it.pageId == page.id && it.mode == mode }.maxOfOrNull { it.copyNo } ?: 0) + 1
         var id: String
         do {
             id = "w_${now}_${(0..999).random()}"
         } while (state.value.any { it.id == id })
-        val art = Artwork(id, page.id, page.title, copyNo, now, now)
+        val art = Artwork(id, page.id, page.title, copyNo, now, now, mode = mode)
         persist(state.value + art)
         art
     }

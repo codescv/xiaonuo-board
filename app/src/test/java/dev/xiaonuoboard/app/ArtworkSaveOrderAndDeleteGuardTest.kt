@@ -2,6 +2,7 @@ package dev.xiaonuoboard.app
 
 import dev.xiaonuoboard.app.data.ArtworkRepository
 import dev.xiaonuoboard.app.data.ArtworkSaveCoordinator
+import dev.xiaonuoboard.app.data.CanvasMode
 import dev.xiaonuoboard.app.data.ColoringPage
 import dev.xiaonuoboard.app.data.PageRepository
 import dev.xiaonuoboard.app.data.PageSource
@@ -387,5 +388,35 @@ class ArtworkSaveOrderAndDeleteGuardTest {
         gate.markSaveSucceeded()
         assertFalse(gate.shouldRunDisposeSave(currentTick = 2, isStroking = false))
         assertTrue("mid-stroke exit must still flush final snapshot", gate.shouldRunDisposeSave(currentTick = 2, isStroking = true))
+    }
+
+    @Test
+    fun coloringAndDrawingArtworksAreStoredAndTrackedSeparately() {
+        val coloring = repo.create(syntheticPage, CanvasMode.COLORING)
+        val drawing = repo.create(syntheticPage, CanvasMode.DRAWING)
+
+        assertTrue(coloring.id != drawing.id)
+        assertEquals(CanvasMode.COLORING, coloring.mode)
+        assertEquals(CanvasMode.DRAWING, drawing.mode)
+        assertEquals(1, coloring.copyNo)
+        assertEquals(1, drawing.copyNo)
+        assertEquals(coloring.id, repo.latestFor(syntheticPage.id, CanvasMode.COLORING)?.id)
+        assertEquals(drawing.id, repo.latestFor(syntheticPage.id, CanvasMode.DRAWING)?.id)
+
+        assertTrue(repo.saveFiles(coloring.id, progress = 0.95f, writePaint = { it.writeText("c") }))
+        assertTrue(repo.saveFiles(drawing.id, progress = 1.0f, writePaint = { it.writeText("d") }))
+        assertTrue(repo.get(coloring.id)!!.completed)
+        assertFalse("drawing artworks must not be marked completed", repo.get(drawing.id)!!.completed)
+        assertEquals("c", repo.paintFile(coloring.id).readText())
+        assertEquals("d", repo.paintFile(drawing.id).readText())
+
+        // Legacy index.json entries without "mode" default to COLORING.
+        File(tempDir, "index.json").writeText(
+            """{"works":[{"id":"w_legacy_1","pageId":"ai_1","pageTitle":"Legacy","copyNo":1,"createdAt":1,"updatedAt":2,"progress":0.92,"exported":false}]}""",
+        )
+        val reloaded = ArtworkRepository(tempDir)
+        val legacy = reloaded.get("w_legacy_1")!!
+        assertEquals(CanvasMode.COLORING, legacy.mode)
+        assertTrue(legacy.completed)
     }
 }

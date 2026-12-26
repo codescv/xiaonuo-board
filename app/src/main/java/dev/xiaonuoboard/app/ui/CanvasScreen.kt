@@ -58,13 +58,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.xiaonuoboard.app.AppContainer
 import dev.xiaonuoboard.app.data.BitmapIO
+import dev.xiaonuoboard.app.data.CanvasMode
 import dev.xiaonuoboard.app.data.ColoringPage
 import dev.xiaonuoboard.app.data.GalleryExporter
 import dev.xiaonuoboard.app.data.SaveTickGate
+import dev.xiaonuoboard.app.eink.BooxSdkMode
 import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.eink.OnyxEinkBridge
 import dev.xiaonuoboard.app.engine.BrushSize
+import dev.xiaonuoboard.app.engine.CanvasSpec
 import dev.xiaonuoboard.app.engine.ColoringCanvasController
 import dev.xiaonuoboard.app.engine.KaleidoPalette
 import dev.xiaonuoboard.app.engine.PaletteExtractor
@@ -85,16 +88,17 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
-/** Everything needed to color one artwork, loaded off the main thread. */
+/** Everything needed to color or draw one artwork, loaded off the main thread. */
 private class CanvasSession(
     val page: ColoringPage,
+    val mode: CanvasMode,
     val controller: ColoringCanvasController,
-    val lineOverlay: Bitmap,
+    val lineOverlay: Bitmap?,
     val refThumb: Bitmap?,
     val recommended: List<Int>,
 ) {
     fun recycle() {
-        lineOverlay.recycle()
+        lineOverlay?.recycle()
         refThumb?.recycle()
     }
 }
@@ -105,21 +109,23 @@ fun CanvasScreen(
     container: AppContainer,
     pageId: String,
     artworkId: String?,
+    mode: CanvasMode,
     onArtworkCreated: (String) -> Unit,
+    onSwitchMode: (CanvasMode, String?) -> Unit,
     onChangePicture: () -> Unit,
     onBack: () -> Unit,
 ) {
     val str = LocalAppStrings.current
     val context = LocalContext.current
     val settings by container.settings.settings.collectAsState()
-    val initialArtworkId = remember(pageId) { artworkId }
+    val initialArtworkId = remember(pageId, mode) { artworkId }
     // first = finished loading, second = session (null → failed)
     // Lint false positive: `value` is assigned in the producer below; the check does not see it.
     @Suppress("ProduceStateDoesNotAssignValue")
-    val loaded by produceState<Pair<Boolean, CanvasSession?>>(false to null, pageId) {
+    val loaded by produceState<Pair<Boolean, CanvasSession?>>(false to null, pageId, mode) {
         value = true to withContext(Dispatchers.Default) {
             initialArtworkId?.let { container.artworkSaver.awaitIdle(it) }
-            runCatching { loadSession(container, pageId, initialArtworkId) }.getOrNull()
+            runCatching { loadSession(container, pageId, initialArtworkId, mode) }.getOrNull()
         }
     }
     val s = loaded.second
@@ -136,12 +142,18 @@ fun CanvasScreen(
 
     val controller = s.controller
     val rootView = LocalView.current
+    val desiredSdkMode = if (mode == CanvasMode.DRAWING) BooxSdkMode.FULL else BooxSdkMode.OFF
     // Every background job that reads session bitmaps; they are recycled only after all have finished.
-    val ioJobs = remember(pageId) { JobTracker() }
-    var currentArtworkId by remember(pageId) { mutableStateOf(initialArtworkId) }
+    val ioJobs = remember(pageId, mode) { JobTracker() }
+    var currentArtworkId by remember(pageId, mode) { mutableStateOf(initialArtworkId) }
     var tool by remember { mutableStateOf(controller.tool) }
     var brush by remember { mutableStateOf(controller.brushSize) }
-    var color by remember { mutableIntStateOf(s.recommended.firstOrNull() ?: controller.color) }
+    var color by remember {
+        mutableIntStateOf(
+            if (mode == CanvasMode.DRAWING) KaleidoPalette.CRAYONS.first().argb
+            else (s.recommended.firstOrNull() ?: controller.color),
+        )
+    }
     var zoom by remember { mutableFloatStateOf(1f) }
     var sizePopup by remember { mutableStateOf(false) }
     var crayonBounds by remember { mutableStateOf<UiRect?>(null) }
@@ -194,7 +206,7 @@ fun CanvasScreen(
     controller.tool = tool
     controller.brushSize = brush
     controller.color = color
-    controller.stayInsideLines = settings.stayInsideLines
+    controller.stayInsideLines = mode == CanvasMode.COLORING && settings.stayInsideLines
     controller.stylusOnly = settings.stylusOnly
 
     /**
@@ -216,19 +228,19 @@ fun CanvasScreen(
         val pixels = view.snapshotPixels()
         val snapshotNanos = System.nanoTime() - snapT0
         val existing = currentArtworkId
-        val id = existing ?: container.artworks.create(s.page).id.also {
+        val id = existing ?: container.artworks.create(s.page, mode).id.also {
             currentArtworkId = it
             // Never touch navigation while the screen is being disposed (back already popped it).
             if (notifyNav) onArtworkCreated(it)
         }
         val revision = container.artworks.nextSaveRevision()
         saveGate.markSnapshotQueued(saveTicks.value)
-        val mayCelebrate = notifyNav && !celebrated
+        val mayCelebrate = mode == CanvasMode.COLORING && notifyNav && !celebrated
         val resetsAtSnapshot = resetCount
         val celebrationText = str.canvasCelebration
         return ioJobs.track(container.artworkSaver.enqueue(id, revision) {
             val bgT0 = System.nanoTime()
-            val progress = controller.progress(pixels)
+            val progress = if (mode == CanvasMode.DRAWING) 0f else controller.progress(pixels)
             var snapshot: Bitmap? = null
             var composite: Bitmap? = null
             var thumb: Bitmap? = null
@@ -263,7 +275,6 @@ fun CanvasScreen(
                         if (!celebrated && !view.isReleased && resetCount == resetsAtSnapshot) {
                             celebrated = true
                             showMessage(celebrationText)
-                            container.sound.cheer()
                         }
                     }
                 }
@@ -319,11 +330,15 @@ fun CanvasScreen(
     DisposableEffect(controller) {
         onDispose {
             controller.onCommitted = null
+            canvasView?.prepareForExit(rootView)
             if (saveGate.shouldRunDisposeSave(saveTicks.value, canvasView?.isStroking == true)) {
                 saveNow(notifyNav = false)
             }
             canvasView?.release()
             canvasView = null
+            if (mode == CanvasMode.DRAWING) {
+                OnyxEinkBridge.setSdkMode(BooxSdkMode.OFF)
+            }
             // Session bitmaps are freed only after every in-flight save / export (which composite
             // lineOverlay) has finished.
             container.appScope.launch {
@@ -348,6 +363,24 @@ fun CanvasScreen(
         ) {
             val m = Modifier.weight(1f).fillMaxHeight()
             EinkIconButton(m, onClick = { canvasView?.prepareForExit(rootView); onBack() }) { tint -> KidIcons.BackArrow(tint) }
+            EinkButton(
+                text = if (mode == CanvasMode.DRAWING) str.canvasModeDrawing else str.canvasModeColoring,
+                modifier = Modifier.weight(1.3f).fillMaxHeight().semantics {
+                    contentDescription = str.cdSwitchCanvasMode
+                },
+                selected = mode == CanvasMode.DRAWING,
+                fontSize = 15,
+                minHeight = 48.dp,
+            ) {
+                sizePopup = false
+                confirmReset = false
+                canvasView?.prepareForExit(rootView)
+                if (saveGate.shouldRunDisposeSave(saveTicks.value, canvasView?.isStroking == true)) {
+                    saveNow(notifyNav = false)
+                }
+                val nextMode = if (mode == CanvasMode.DRAWING) CanvasMode.COLORING else CanvasMode.DRAWING
+                onSwitchMode(nextMode, currentArtworkId)
+            }
             EinkIconButton(
                 m.onGloballyPositioned { crayonBounds = it.boundsInWindow() },
                 selected = tool == Tool.CRAYON,
@@ -441,9 +474,11 @@ fun CanvasScreen(
                         // Mirrors androidx.media3.ui.compose.PlayerSurface.
                         modifier = Modifier.fillMaxSize().clipToBounds(),
                         factory = { ctx ->
+                            // Ensure BOOX SDK mode is synced before constructing ColoringCanvasView
+                            // so Drawing mode always enables TouchHelper and Coloring mode stays off.
+                            OnyxEinkBridge.setSdkMode(desiredSdkMode)
                             // Saved paint is already loaded into the controller's buffer.
                             ColoringCanvasView(ctx, controller, s.lineOverlay).also { v ->
-                                v.onFilled = { container.sound.fill() }
                                 v.onZoomChanged = { zoom = it }
                                 // Re-queue (debounced) an auto-save that was deferred because it came due mid-stroke.
                                 v.onStrokeEnded = { if (saveDeferred.getAndSet(false)) saveTicks.value = saveTicks.value + 1 }
@@ -538,8 +573,8 @@ fun CanvasScreen(
                 }
             }
         }
-        // ── Bottom row: the reference picture's own colors (all 16 crayons are in the right column) ──
-        if (s.recommended.isNotEmpty()) {
+        // ── Bottom row: reference picture's own colors in Coloring mode only (Drawing uses the 16 BOOX colors) ──
+        if (mode == CanvasMode.COLORING && s.recommended.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -602,8 +637,23 @@ private fun ColorDot(argb: Int, selected: Boolean, modifier: Modifier, onClick: 
     }
 }
 
-private fun loadSession(container: AppContainer, pageId: String, artworkId: String?): CanvasSession? {
+private fun loadSession(container: AppContainer, pageId: String, artworkId: String?, mode: CanvasMode): CanvasSession? {
     val page = container.pages.findPage(pageId) ?: return null
+    if (mode == CanvasMode.DRAWING) {
+        val w = CanvasSpec.WIDTH
+        val h = CanvasSpec.HEIGHT
+        val ink = BooleanArray(w * h)
+        val ref = (BitmapIO.loadPageBitmap(page, ref = true) ?: BitmapIO.loadPageBitmap(page, ref = false))?.let { raw ->
+            BitmapIO.fitToCanvas(raw, w, h).also { if (it !== raw) raw.recycle() }
+        }
+        val refThumb = ref?.let { Bitmap.createScaledBitmap(it, 300, 400, true) }
+        if (ref != null && ref !== refThumb) ref.recycle()
+        val paintBmp = artworkId?.let { container.artworks.loadPaint(it) }
+        val paintPixels = paintBmp?.takeIf { it.width == w && it.height == h }?.let { BitmapIO.pixels(it) }
+        paintBmp?.recycle()
+        val controller = ColoringCanvasController(w, h, ink, paintPixels, closeRadius = 0)
+        return CanvasSession(page, mode, controller, null, refThumb, emptyList())
+    }
     val lineRaw = BitmapIO.loadPageBitmap(page, ref = false) ?: return null
     val line = BitmapIO.fitToCanvas(lineRaw)
     if (line !== lineRaw) lineRaw.recycle()
@@ -625,5 +675,5 @@ private fun loadSession(container: AppContainer, pageId: String, artworkId: Stri
     // crayons; in BOOX raw mode their live trace shows the nearest crayon until the repaint).
     val recommended = extracted.ifEmpty { page.palette }
     if (ref != null && ref !== refThumb) ref.recycle()
-    return CanvasSession(page, controller, overlay, refThumb, recommended)
+    return CanvasSession(page, mode, controller, overlay, refThumb, recommended)
 }

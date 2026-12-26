@@ -89,13 +89,13 @@ object BitmapIO {
         }
     }.getOrNull()
 
-    /** White paper + paint + line art; the export / thumbnail composite. */
-    fun composite(paint: Bitmap, lineOverlay: Bitmap): Bitmap {
+    /** White paper + paint + optional line art; the export / thumbnail composite. */
+    fun composite(paint: Bitmap, lineOverlay: Bitmap?): Bitmap {
         val out = Bitmap.createBitmap(paint.width, paint.height, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         c.drawColor(Color.WHITE)
         c.drawBitmap(paint, 0f, 0f, null)
-        c.drawBitmap(lineOverlay, 0f, 0f, null)
+        if (lineOverlay != null) c.drawBitmap(lineOverlay, 0f, 0f, null)
         return out
     }
 }

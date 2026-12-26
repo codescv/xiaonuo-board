@@ -82,6 +82,17 @@ object RegionMapEngine {
 
     fun build(ink: BooleanArray, width: Int, height: Int, closeRadius: Int = 1): RegionMap {
         require(ink.size == width * height) { "ink size ${ink.size} != ${width}x$height" }
+        if (ink.none { it }) {
+            val n = width * height
+            return RegionMap(
+                width = width,
+                height = height,
+                labels = IntArray(n) { 1 },
+                regionCount = 1,
+                bounds = arrayOf(DirtyRect.EMPTY, DirtyRect(0, 0, width, height)),
+                areas = intArrayOf(0, n),
+            )
+        }
         val barrier = if (closeRadius > 0) Morphology.close(ink, width, height, closeRadius) else ink
         return label(barrier, width, height)
     }

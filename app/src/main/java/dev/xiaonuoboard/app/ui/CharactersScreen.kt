@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +43,8 @@ import androidx.compose.ui.window.DialogProperties
 import dev.xiaonuoboard.app.AppContainer
 import dev.xiaonuoboard.app.data.BitmapIO
 import dev.xiaonuoboard.app.data.CharacterRepository
+import dev.xiaonuoboard.app.data.ColoringPage
+import dev.xiaonuoboard.app.data.PageSource
 import dev.xiaonuoboard.app.data.RefCharacter
 import dev.xiaonuoboard.app.i18n.LocalAppStrings
 import kotlinx.coroutines.Dispatchers
@@ -51,17 +54,22 @@ import kotlinx.coroutines.withContext
 private const val CHAR_COLUMNS = 3
 private const val CHAR_ROWS = 2
 
+private enum class DataTab { CHARACTERS, PICTURES }
+
 /** A picked picture waiting for its name. */
 private class PendingCharacter(val bitmap: Bitmap, val suggested: String)
 
-/** Reference characters ("参考图管理"): pictures the user imports and names; AI pictures are drawn from them. */
+/** Data management ("数据管理"): manage reference characters and generated/imported pictures. */
 @Composable
 fun CharactersScreen(container: AppContainer, onBack: () -> Unit) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val characters by container.characters.characters.collectAsState()
+    var tab by remember { mutableStateOf(DataTab.CHARACTERS) }
+    var pages by remember { mutableStateOf(container.pages.customPages()) }
     var pageIndex by remember { mutableIntStateOf(0) }
+    var picPageIndex by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingCharacter?>(null) }
@@ -111,25 +119,63 @@ fun CharactersScreen(container: AppContainer, onBack: () -> Unit) {
     val pageCount = maxOf(1, (characters.size + perPage - 1) / perPage)
     val current = pageIndex.coerceIn(0, pageCount - 1)
     val slice = characters.drop(current * perPage).take(perPage)
+    val picPageCount = maxOf(1, (pages.size + perPage - 1) / perPage)
+    val picCurrent = picPageIndex.coerceIn(0, picPageCount - 1)
+    val picSlice = pages.drop(picCurrent * perPage).take(perPage)
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             EinkIconTextButton(s.back, leading = { tint -> KidIcons.BackArrow(tint, Modifier.size(28.dp)) }) { onBack() }
-            Text(s.charsTitle(characters.size), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            EinkButton(s.charsAdd, selected = true, enabled = !busy) {
-                runCatching { pick.launch(arrayOf("image/*")) }.onFailure { status = s.charsPickerUnavailable }
+            Text(s.dataManageTitle, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            if (tab == DataTab.CHARACTERS) {
+                EinkButton(s.charsAdd, selected = true, enabled = !busy) {
+                    runCatching { pick.launch(arrayOf("image/*")) }.onFailure { status = s.charsPickerUnavailable }
+                }
             }
         }
-        status?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-        if (characters.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(s.charsEmpty, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        EinkSegmented(
+            options = listOf(
+                DataTab.CHARACTERS to s.charsTitle(characters.size),
+                DataTab.PICTURES to s.dataTabPictures(pages.size),
+            ),
+            selected = tab,
+            fontSize = 15,
+        ) {
+            tab = it
+            status = null
+        }
+        if (tab == DataTab.CHARACTERS) {
+            status?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            if (characters.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(s.charsEmpty, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                FixedGrid(slice, CHAR_COLUMNS, CHAR_ROWS, Modifier.weight(1f).fillMaxWidth()) { c, mod ->
+                    CharacterCard(container, c, mod) { renaming = c }
+                }
+                Pager(current, pageCount, characters.size) { pageIndex = it }
             }
         } else {
-            FixedGrid(slice, CHAR_COLUMNS, CHAR_ROWS, Modifier.weight(1f).fillMaxWidth()) { c, mod ->
-                CharacterCard(container, c, mod) { renaming = c }
+            if (pages.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(s.dataPicturesEmpty, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                FixedGrid(picSlice, CHAR_COLUMNS, CHAR_ROWS, Modifier.weight(1f).fillMaxWidth()) { p, mod ->
+                    PictureManageCard(p, mod) {
+                        ThumbCache.invalidate("file:${p.linePath}")
+                        p.refPath?.let { ThumbCache.invalidate("file:$it") }
+                        container.artworks.works.value
+                            .filter { it.pageId == p.id }
+                            .forEach { ThumbCache.invalidate("file:${container.artworks.thumbFile(it.id).absolutePath}") }
+                        container.artworks.deleteWhere { it.pageId == p.id }
+                        container.pages.deleteCustomPage(p.id)
+                        pages = container.pages.customPages()
+                    }
+                }
+                Pager(picCurrent, picPageCount, pages.size) { picPageIndex = it }
             }
-            Pager(current, pageCount, characters.size) { pageIndex = it }
         }
     }
 
@@ -177,6 +223,46 @@ fun CharactersScreen(container: AppContainer, onBack: () -> Unit) {
                 renaming = null
             },
         )
+    }
+}
+
+@Composable
+private fun PictureManageCard(page: ColoringPage, modifier: Modifier, onDelete: () -> Unit) {
+    val s = LocalAppStrings.current
+    var confirmDelete by remember(page.id) { mutableStateOf(false) }
+    Column(
+        modifier.background(Eink.White, Eink.Shape).border(Eink.Border, Eink.Ink, Eink.Shape).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            PageThumb(page, ref = page.refPath != null, modifier = Modifier.fillMaxSize(), sample = 4)
+            Box(
+                Modifier.align(Alignment.TopStart)
+                    .background(Eink.Ink, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    if (page.source == PageSource.IMPORTED) s.dataSourceImported else s.dataSourceAi,
+                    color = Eink.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        Text(page.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        EinkButton(
+            if (confirmDelete) s.galleryConfirmDelete else s.delete,
+            Modifier.fillMaxWidth(),
+            selected = confirmDelete,
+            fontSize = 14,
+            minHeight = 48.dp,
+        ) {
+            if (confirmDelete) {
+                onDelete()
+            } else {
+                confirmDelete = true
+            }
+        }
     }
 }
 

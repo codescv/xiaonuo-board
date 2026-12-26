@@ -103,4 +103,18 @@ class RegionMapEngineTest {
         assertEquals(100, map.regionCount)
         assertTrue("region map took $ms ms", ms < 3000)
     }
+
+    @Test
+    fun blankInkFastPathProducesSingleRegion() {
+        val w = 64
+        val h = 48
+        val map = RegionMapEngine.build(BooleanArray(w * h), w, h, closeRadius = 0)
+        assertEquals(1, map.regionCount)
+        assertTrue(map.labels.all { it == 1 })
+        assertEquals(w * h, map.areas[1])
+        assertEquals(0, map.bounds[1].left)
+        assertEquals(0, map.bounds[1].top)
+        assertEquals(w, map.bounds[1].right)
+        assertEquals(h, map.bounds[1].bottom)
+    }
 }

@@ -14,14 +14,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
+import dev.xiaonuoboard.app.data.CanvasMode
 import dev.xiaonuoboard.app.data.CrashLogRecorder
 import dev.xiaonuoboard.app.data.DiagLogcatMirror
+import dev.xiaonuoboard.app.eink.BooxSdkMode
 import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.eink.OnyxEinkBridge
@@ -43,7 +46,13 @@ import java.util.Locale
 /** Simple, animation-free navigation (no transitions → no E-Ink ghosting). */
 sealed interface Screen {
     data object Home : Screen
-    data class Canvas(val pageId: String, val artworkId: String?, val fresh: Boolean = false) : Screen
+    data class Canvas(
+        val pageId: String,
+        val artworkId: String?,
+        val mode: CanvasMode = CanvasMode.COLORING,
+        val fresh: Boolean = false,
+        val peerArtworkId: String? = null,
+    ) : Screen
     /** Choose a saved AI picture, or make a new one. */
     data object PagePicker : Screen
     data object Generate : Screen
@@ -61,9 +70,9 @@ class MainActivity : ComponentActivity() {
         // Debug builds only: live, redacted DiagLog mirror (`adb logcat -s XiaonuoDiag`).
         if (BuildConfig.DEBUG) DiagLogcatMirror.install()
         CrashLogRecorder.install(applicationContext, DiagLog.ringBuffer())
-        // Sync saved UI language & BOOX SDK mode before init/canvas creation.
+        // Sync saved UI language; BOOX SDK starts OFF and is enabled only in Drawing Mode.
         AppI18n.setLanguage(container.settings.current.language)
-        OnyxEinkBridge.setSdkMode(container.settings.current.booxSdkMode)
+        OnyxEinkBridge.setSdkMode(BooxSdkMode.OFF)
         DiagLog.log(DiagLog.APP) {
             "launch v=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) lang=${container.settings.current.language.storageKey}"
         }
@@ -80,12 +89,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         container.updater.onHostResume(this)
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        // The container (and its ToneGenerator) is owned by this activity instance.
-        container.sound.release()
     }
 }
 
@@ -119,25 +122,23 @@ fun XiaonuoApp(container: AppContainer) {
     fun openPicked(pageId: String) {
         val base = stack.takeWhile { it !is Screen.Canvas && it != Screen.PagePicker && it != Screen.Generate }
         val from = stack.firstOrNull { it is Screen.Canvas } as? Screen.Canvas
-        stack = if (from != null && from.pageId == pageId) base + from else base + Screen.Canvas(pageId, null, fresh = true)
+        val mode = from?.mode ?: CanvasMode.COLORING
+        stack = if (from != null && from.pageId == pageId) base + from else base + Screen.Canvas(pageId, null, mode = mode, fresh = true)
     }
 
     val view = LocalView.current
+    val desiredSdkMode = if (screen is Screen.Canvas && screen.mode == CanvasMode.DRAWING) BooxSdkMode.FULL else BooxSdkMode.OFF
     // A canvas keeps its identity when its first auto-save assigns an artworkId (Screen.Canvas is
     // replaced in place): no root refresh then, it could land mid-stroke under the BOOX pen layer.
-    val screenKey: Any = if (screen is Screen.Canvas) "canvas:${screen.pageId}" else screen
-    LaunchedEffect(screenKey, settings.einkMode, settings.booxSdkMode) {
-        OnyxEinkBridge.setSdkMode(settings.booxSdkMode)
+    val screenKey: Any = if (screen is Screen.Canvas) "canvas:${screen.pageId}:${screen.mode}" else screen
+    LaunchedEffect(screenKey) {
+        OnyxEinkBridge.setSdkMode(desiredSdkMode)
         OnyxEinkBridge.enablePostGlobal(1)
         OnyxEinkBridge.enablePost(view, 1)
-        if (screen is Screen.Canvas) {
+        if (screen is Screen.Canvas && screen.mode == CanvasMode.DRAWING) {
             // Keep the shared Compose host out of slow REGAL while the SurfaceView canvas manages
             // its own EPD waveforms; do not issue a root REGAL refresh over the SurfaceView.
             OnyxEinkBridge.setViewDefaultMode(view, EinkMode.NORMAL)
-        } else {
-            // Browsing screens use the parent-selected clear mode; each screen switch gets one clean refresh.
-            OnyxEinkBridge.setViewDefaultMode(view, settings.einkMode)
-            OnyxEinkBridge.refresh(view, settings.einkMode)
         }
     }
 
@@ -149,19 +150,42 @@ fun XiaonuoApp(container: AppContainer) {
                 Screen.Home -> HomeScreen(
                     container = container,
                     onNewWork = { push(Screen.PagePicker) },
-                    onOpenArtwork = { art -> push(Screen.Canvas(art.pageId, art.id)) },
-                    onFreshCopy = { pageId -> push(Screen.Canvas(pageId, null, fresh = true)) },
+                    onOpenArtwork = { art -> push(Screen.Canvas(art.pageId, art.id, mode = art.mode)) },
+                    onContinueColoring = { art ->
+                        val id = if (art.mode == CanvasMode.COLORING) art.id else container.artworks.latestFor(art.pageId, CanvasMode.COLORING)?.id
+                        push(Screen.Canvas(art.pageId, id, mode = CanvasMode.COLORING, fresh = id == null))
+                    },
+                    onContinueDrawing = { art ->
+                        val id = if (art.mode == CanvasMode.DRAWING) art.id else container.artworks.latestFor(art.pageId, CanvasMode.DRAWING)?.id
+                        push(Screen.Canvas(art.pageId, id, mode = CanvasMode.DRAWING, fresh = id == null))
+                    },
                     onOpenCharacters = { push(Screen.Characters) },
                     onOpenSettings = { gateTarget = Screen.Settings },
                 )
-                is Screen.Canvas -> CanvasScreen(
-                    container = container,
-                    pageId = screen.pageId,
-                    artworkId = screen.artworkId,
-                    onArtworkCreated = { id -> replaceTop(screen.copy(artworkId = id, fresh = false)) },
-                    onChangePicture = { push(Screen.PagePicker) },
-                    onBack = { pop() },
-                )
+                is Screen.Canvas -> key(screen.pageId, screen.mode) {
+                    CanvasScreen(
+                        container = container,
+                        pageId = screen.pageId,
+                        artworkId = screen.artworkId,
+                        mode = screen.mode,
+                        onArtworkCreated = { id -> replaceTop(screen.copy(artworkId = id, fresh = false)) },
+                        onSwitchMode = { newMode, currentId ->
+                            val targetId = screen.peerArtworkId?.takeIf { container.artworks.get(it)?.mode == newMode }
+                                ?: container.artworks.latestFor(screen.pageId, newMode)?.id
+                            replaceTop(
+                                Screen.Canvas(
+                                    pageId = screen.pageId,
+                                    artworkId = targetId,
+                                    mode = newMode,
+                                    fresh = targetId == null,
+                                    peerArtworkId = currentId ?: screen.artworkId,
+                                ),
+                            )
+                        },
+                        onChangePicture = { push(Screen.PagePicker) },
+                        onBack = { pop() },
+                    )
+                }
                 Screen.PagePicker -> PagePickerScreen(
                     container = container,
                     currentPageId = (stack.getOrNull(stack.size - 2) as? Screen.Canvas)?.pageId,
@@ -180,7 +204,6 @@ fun XiaonuoApp(container: AppContainer) {
                 Screen.Settings -> SettingsScreen(
                     container = container,
                     onBack = { pop() },
-                    onImported = { pageId -> replaceTop(Screen.Canvas(pageId, null, fresh = true)) },
                 )
             }
             gateTarget?.let { target ->
