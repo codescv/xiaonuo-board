@@ -94,6 +94,8 @@ interface AppStrings {
     val dataPicturesEmpty: String
     val dataSourceAi: String
     val dataSourceImported: String
+    val dataGeneratePicture: String
+    val dataPictureImportedTemplate: String // %s = title
     val homeNewWorkTitle: String
     val homeNewWorkSubtitle: String
     val homeWorksTitleTemplate: String // %d = count
@@ -437,6 +439,7 @@ interface AppStrings {
 
     fun homeWorksTitle(count: Int): String = String.format(language.toLocale(), homeWorksTitleTemplate, count)
     fun dataTabPictures(count: Int): String = String.format(language.toLocale(), dataTabPicturesTemplate, count)
+    fun dataPictureImported(title: String): String = String.format(language.toLocale(), dataPictureImportedTemplate, title)
     fun charsTitle(count: Int): String = String.format(language.toLocale(), charsTitleTemplate, count)
     fun charsImportFailed(msg: String?): String = String.format(language.toLocale(), charsImportFailedTemplate, msg.orEmpty())
     fun charsImported(count: Int): String = String.format(language.toLocale(), charsImportedTemplate, count)
@@ -548,6 +551,8 @@ override val language = ResolvedLanguage.ZH
     override val dataPicturesEmpty = "还没有已生成或导入的图片。"
     override val dataSourceAi = "AI"
     override val dataSourceImported = "导入"
+    override val dataGeneratePicture = "AI 生成图片"
+    override val dataPictureImportedTemplate = "✓ 已导入：%s"
     override val homeNewWorkTitle = "新建作品"
     override val homeNewWorkSubtitle = "选一张图片，或者让 AI 画一张"
     override val homeWorksTitleTemplate = "我的作品（%d）"
@@ -895,6 +900,8 @@ override val language = ResolvedLanguage.EN
     override val dataPicturesEmpty = "No generated or imported pictures yet."
     override val dataSourceAi = "AI"
     override val dataSourceImported = "Import"
+    override val dataGeneratePicture = "AI Generate"
+    override val dataPictureImportedTemplate = "✓ Imported: %s"
     override val homeNewWorkTitle = "New Artwork"
     override val homeNewWorkSubtitle = "Pick a picture or let AI draw one"
     override val homeWorksTitleTemplate = "My Artworks (%d)"
@@ -1242,6 +1249,8 @@ override val language = ResolvedLanguage.JA
     override val dataPicturesEmpty = "生成または取り込んだ画像はまだありません。"
     override val dataSourceAi = "AI"
     override val dataSourceImported = "取込"
+    override val dataGeneratePicture = "AI 画像生成"
+    override val dataPictureImportedTemplate = "✓ 取り込みました：%s"
     override val homeNewWorkTitle = "新しい作品"
     override val homeNewWorkSubtitle = "絵をえらぶか AI に描いてもらう"
     override val homeWorksTitleTemplate = "わたしの作品（%d）"

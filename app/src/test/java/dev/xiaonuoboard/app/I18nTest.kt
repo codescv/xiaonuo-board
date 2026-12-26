@@ -122,6 +122,7 @@ class I18nTest {
             assertTrue(pack.parentGatePrompt("3 × 4 = ?").isNotBlank())
             assertTrue(pack.homeWorksTitle(5).contains("5"))
             assertTrue(pack.dataTabPictures(3).contains("3"))
+            assertTrue(pack.dataPictureImported("test").contains("test"))
             assertTrue(pack.galleryInProgress(55).isNotBlank())
             assertTrue(pack.settingsDiagDesc(500, 12).isNotBlank())
             assertTrue(pack.otaDownloadingPct("v1.1.9", 42, "5.2", "/ 12.3 MB", " · 512 KB/s").isNotBlank())

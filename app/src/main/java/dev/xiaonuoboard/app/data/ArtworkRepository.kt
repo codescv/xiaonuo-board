@@ -18,24 +18,25 @@ data class Artwork(
     val id: String,
     val pageId: String,
     val pageTitle: String,
-    /** Copy number of this template ("#1", "#2" …) scoped per [mode]. */
+    /** Copy number of this template ("#1", "#2" …). */
     val copyNo: Int,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Coloring fill progress (0..1); drawing saves never overwrite this. */
     val progress: Float = 0f,
     val exported: Boolean = false,
-    val mode: CanvasMode = CanvasMode.COLORING,
+    val hasDrawing: Boolean = false,
 ) {
-    val completed: Boolean get() = mode == CanvasMode.COLORING && progress >= 0.9f
+    val completed: Boolean get() = progress >= 0.9f
 }
 
 @Serializable
 private data class ArtworkIndex(val works: List<Artwork> = emptyList())
 
 /**
- * "我的作品": multiple artwork copies per template. Paint layers are stored as transparent PNGs in
- * `filesDir/works/{id}.png` alongside a JSON index; a small composite thumbnail `{id}_thumb.png`
- * is written for the gallery.
+ * "我的作品": multiple artwork copies per template. Each work holds two independent paint layers:
+ * - Coloring: `filesDir/works/{id}.png` and `{id}_thumb.png`
+ * - Drawing:  `filesDir/works/{id}_draw.png` and `{id}_draw_thumb.png`
  */
 class ArtworkRepository internal constructor(
     workDir: File,
@@ -48,7 +49,7 @@ class ArtworkRepository internal constructor(
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Any()
     private val revisionCounter = AtomicLong(0L)
-    /** Highest committed save revision per artwork id (guards against out-of-order overwrites). */
+    /** Highest committed save revision per (artwork id, mode) (guards against out-of-order overwrites). */
     private val lastSavedRevision = HashMap<String, Long>()
 
     private val state = MutableStateFlow(loadIndex())
@@ -56,6 +57,8 @@ class ArtworkRepository internal constructor(
 
     /** Allocates a strictly increasing save revision token (monotonic across screen reopens). */
     fun nextSaveRevision(): Long = revisionCounter.incrementAndGet()
+
+    private fun revKey(id: String, mode: CanvasMode) = "$id:${mode.name}"
 
     private fun loadIndex(): List<Artwork> = runCatching {
         json.decodeFromString(ArtworkIndex.serializer(), indexFile.readText()).works
@@ -71,33 +74,38 @@ class ArtworkRepository internal constructor(
         state.value = sorted
     }
 
-    fun paintFile(id: String) = File(dir, "$id.png")
-    fun thumbFile(id: String) = File(dir, "${id}_thumb.png")
+    fun paintFile(id: String, mode: CanvasMode = CanvasMode.COLORING): File =
+        if (mode == CanvasMode.DRAWING) File(dir, "${id}_draw.png") else File(dir, "$id.png")
+
+    fun thumbFile(id: String, mode: CanvasMode = CanvasMode.COLORING): File =
+        if (mode == CanvasMode.DRAWING) File(dir, "${id}_draw_thumb.png") else File(dir, "${id}_thumb.png")
+
+    fun hasLayer(id: String, mode: CanvasMode): Boolean = paintFile(id, mode).exists()
 
     fun get(id: String): Artwork? = state.value.firstOrNull { it.id == id }
 
-    fun latestFor(pageId: String, mode: CanvasMode? = null): Artwork? =
-        state.value.filter { it.pageId == pageId && (mode == null || it.mode == mode) }.maxByOrNull { it.updatedAt }
+    fun latestFor(pageId: String): Artwork? =
+        state.value.filter { it.pageId == pageId }.maxByOrNull { it.updatedAt }
 
     fun hasWork(pageId: String): Boolean = state.value.any { it.pageId == pageId }
 
-    fun create(page: ColoringPage, mode: CanvasMode = CanvasMode.COLORING): Artwork = synchronized(lock) {
+    fun create(page: ColoringPage): Artwork = synchronized(lock) {
         val now = clock()
-        val copyNo = (state.value.filter { it.pageId == page.id && it.mode == mode }.maxOfOrNull { it.copyNo } ?: 0) + 1
+        val copyNo = (state.value.filter { it.pageId == page.id }.maxOfOrNull { it.copyNo } ?: 0) + 1
         var id: String
         do {
             id = "w_${now}_${(0..999).random()}"
         } while (state.value.any { it.id == id })
-        val art = Artwork(id, page.id, page.title, copyNo, now, now, mode = mode)
+        val art = Artwork(id, page.id, page.title, copyNo, now, now)
         persist(state.value + art)
         art
     }
 
     /**
-     * Auto-save of the paint layer (call off the main thread).
+     * Auto-save of one paint layer (call off the main thread).
      *
      * Returns `true` if committed, or `false` if skipped because the artwork was deleted while this
-     * save was in flight or a newer [revision] has already been committed.
+     * save was in flight or a newer [revision] for the same [mode] has already been committed.
      */
     fun save(
         id: String,
@@ -105,10 +113,12 @@ class ArtworkRepository internal constructor(
         thumb: Bitmap?,
         progress: Float,
         revision: Long? = null,
+        mode: CanvasMode = CanvasMode.COLORING,
     ): Boolean = saveFiles(
         id = id,
         progress = progress,
         revision = revision,
+        mode = mode,
         writePaint = { file -> BitmapIO.savePng(paint, file) },
         writeThumb = thumb?.let { bmp -> { file -> BitmapIO.savePng(bmp, file) } },
     )
@@ -117,26 +127,36 @@ class ArtworkRepository internal constructor(
         id: String,
         progress: Float,
         revision: Long? = null,
+        mode: CanvasMode = CanvasMode.COLORING,
         writePaint: (File) -> Unit,
         writeThumb: ((File) -> Unit)? = null,
     ): Boolean = synchronized(lock) {
         // Delete guard: skip if the artwork was deleted while this save was in flight so we never
-        // resurrect orphaned {id}.png / {id}_thumb.png files or re-touch index.json.
+        // resurrect orphaned paint/thumb files or re-touch index.json.
         if (state.value.none { it.id == id }) return false
 
-        // Monotonic revision guard: never allow an older snapshot to overwrite a newer save.
+        // Monotonic revision guard scoped per (id, mode): never allow an older snapshot of the same
+        // layer to overwrite a newer save, while letting coloring and drawing commit independently.
+        val key = revKey(id, mode)
         if (revision != null) {
-            val prevRev = lastSavedRevision[id]
+            val prevRev = lastSavedRevision[key]
             if (prevRev != null && revision <= prevRev) return false
         }
 
-        writePaint(paintFile(id))
-        writeThumb?.invoke(thumbFile(id))
+        writePaint(paintFile(id, mode))
+        writeThumb?.invoke(thumbFile(id, mode))
         if (revision != null) {
-            lastSavedRevision[id] = revision
+            lastSavedRevision[key] = revision
         }
         val now = clock()
-        val list = state.value.map { if (it.id == id) it.copy(updatedAt = now, progress = progress) else it }
+        val list = state.value.map { art ->
+            if (art.id != id) art
+            else art.copy(
+                updatedAt = now,
+                progress = if (mode == CanvasMode.COLORING) progress else art.progress,
+                hasDrawing = art.hasDrawing || mode == CanvasMode.DRAWING,
+            )
+        }
         persist(list)
         true
     }
@@ -147,26 +167,31 @@ class ArtworkRepository internal constructor(
     }
 
     fun delete(id: String) = synchronized(lock) {
-        lastSavedRevision.remove(id)
-        paintFile(id).delete()
-        thumbFile(id).delete()
+        for (m in CanvasMode.entries) {
+            lastSavedRevision.remove(revKey(id, m))
+            paintFile(id, m).delete()
+            thumbFile(id, m).delete()
+        }
         persist(state.value.filterNot { it.id == id })
     }
 
-    /** Deletes every work matching [predicate] (files + index entry); returns how many were removed. */
+    /** Deletes every work matching [predicate] (both layers' files + index entry); returns how many were removed. */
     fun deleteWhere(predicate: (Artwork) -> Boolean): Int = synchronized(lock) {
         val doomed = state.value.filter(predicate)
         if (doomed.isEmpty()) return 0
         for (art in doomed) {
-            lastSavedRevision.remove(art.id)
-            paintFile(art.id).delete()
-            thumbFile(art.id).delete()
+            for (m in CanvasMode.entries) {
+                lastSavedRevision.remove(revKey(art.id, m))
+                paintFile(art.id, m).delete()
+                thumbFile(art.id, m).delete()
+            }
         }
         persist(state.value - doomed.toSet())
         doomed.size
     }
 
-    fun loadPaint(id: String): Bitmap? = paintFile(id).takeIf { it.exists() }?.let { f ->
-        BitmapIO.decode(f.inputStream())
-    }
+    fun loadPaint(id: String, mode: CanvasMode = CanvasMode.COLORING): Bitmap? =
+        paintFile(id, mode).takeIf { it.exists() }?.let { f ->
+            BitmapIO.decode(f.inputStream())
+        }
 }

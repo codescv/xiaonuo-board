@@ -124,7 +124,7 @@ fun CanvasScreen(
     @Suppress("ProduceStateDoesNotAssignValue")
     val loaded by produceState<Pair<Boolean, CanvasSession?>>(false to null, pageId, mode) {
         value = true to withContext(Dispatchers.Default) {
-            initialArtworkId?.let { container.artworkSaver.awaitIdle(it) }
+            initialArtworkId?.let { container.artworkSaver.awaitIdle(it, mode) }
             runCatching { loadSession(container, pageId, initialArtworkId, mode) }.getOrNull()
         }
     }
@@ -228,7 +228,7 @@ fun CanvasScreen(
         val pixels = view.snapshotPixels()
         val snapshotNanos = System.nanoTime() - snapT0
         val existing = currentArtworkId
-        val id = existing ?: container.artworks.create(s.page, mode).id.also {
+        val id = existing ?: container.artworks.create(s.page).id.also {
             currentArtworkId = it
             // Never touch navigation while the screen is being disposed (back already popped it).
             if (notifyNav) onArtworkCreated(it)
@@ -238,7 +238,7 @@ fun CanvasScreen(
         val mayCelebrate = mode == CanvasMode.COLORING && notifyNav && !celebrated
         val resetsAtSnapshot = resetCount
         val celebrationText = str.canvasCelebration
-        return ioJobs.track(container.artworkSaver.enqueue(id, revision) {
+        return ioJobs.track(container.artworkSaver.enqueue(id, revision, mode) {
             val bgT0 = System.nanoTime()
             val progress = if (mode == CanvasMode.DRAWING) 0f else controller.progress(pixels)
             var snapshot: Bitmap? = null
@@ -248,7 +248,7 @@ fun CanvasScreen(
                 snapshot = Bitmap.createBitmap(pixels, controller.width, controller.height, Bitmap.Config.ARGB_8888)
                 composite = BitmapIO.composite(snapshot, s.lineOverlay)
                 thumb = Bitmap.createScaledBitmap(composite, 300, 400, true)
-                container.artworks.save(id, snapshot, thumb, progress, revision = revision)
+                container.artworks.save(id, snapshot, thumb, progress, revision = revision, mode = mode)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -263,7 +263,7 @@ fun CanvasScreen(
             }
             if (saved) {
                 saveGate.markSaveSucceeded()
-                ThumbCache.invalidate("file:${container.artworks.thumbFile(id).absolutePath}")
+                ThumbCache.invalidate("file:${container.artworks.thumbFile(id, mode).absolutePath}")
                 DiagLog.log(DiagLog.SAVE) {
                     "autosave rev=$revision snapshot(UI)=${DiagLog.ms(snapshotNanos)}ms bgSave=${DiagLog.ms(System.nanoTime() - bgT0)}ms " +
                         "progress=${"%.2f".format(Locale.US, progress)} final=${!notifyNav}"
@@ -430,7 +430,8 @@ fun CanvasScreen(
                             try {
                                 snapshot = Bitmap.createBitmap(pixels, controller.width, controller.height, Bitmap.Config.ARGB_8888)
                                 out = BitmapIO.composite(snapshot, s.lineOverlay)
-                                val where = GalleryExporter.exportPng(context, out, "${exportTitle}_${System.currentTimeMillis()}", currentStrings)
+                                val suffix = if (mode == CanvasMode.DRAWING) "_draw" else ""
+                                val where = GalleryExporter.exportPng(context, out, "${exportTitle}${suffix}_${System.currentTimeMillis()}", currentStrings)
                                 exportArtworkId?.let { container.artworks.markExported(it) }
                                 currentStrings.canvasExportSuccess(where)
                             } catch (e: Exception) {
@@ -648,7 +649,7 @@ private fun loadSession(container: AppContainer, pageId: String, artworkId: Stri
         }
         val refThumb = ref?.let { Bitmap.createScaledBitmap(it, 300, 400, true) }
         if (ref != null && ref !== refThumb) ref.recycle()
-        val paintBmp = artworkId?.let { container.artworks.loadPaint(it) }
+        val paintBmp = artworkId?.let { container.artworks.loadPaint(it, mode) }
         val paintPixels = paintBmp?.takeIf { it.width == w && it.height == h }?.let { BitmapIO.pixels(it) }
         paintBmp?.recycle()
         val controller = ColoringCanvasController(w, h, ink, paintPixels, closeRadius = 0)
@@ -666,7 +667,7 @@ private fun loadSession(container: AppContainer, pageId: String, artworkId: Stri
         BitmapIO.fitToCanvas(raw, w, h).also { if (it !== raw) raw.recycle() }
     }
     val refThumb = ref?.let { Bitmap.createScaledBitmap(it, 300, 400, true) }
-    val paintBmp = artworkId?.let { container.artworks.loadPaint(it) }
+    val paintBmp = artworkId?.let { container.artworks.loadPaint(it, mode) }
     val paintPixels = paintBmp?.takeIf { it.width == w && it.height == h }?.let { BitmapIO.pixels(it) }
     paintBmp?.recycle()
     val controller = ColoringCanvasController(w, h, ink, paintPixels)

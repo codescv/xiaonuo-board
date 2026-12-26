@@ -391,32 +391,144 @@ class ArtworkSaveOrderAndDeleteGuardTest {
     }
 
     @Test
-    fun coloringAndDrawingArtworksAreStoredAndTrackedSeparately() {
-        val coloring = repo.create(syntheticPage, CanvasMode.COLORING)
-        val drawing = repo.create(syntheticPage, CanvasMode.DRAWING)
+    fun singleArtworkStoresColoringAndDrawingLayersIndependently() = runBlocking {
+        val art = repo.create(syntheticPage)
+        assertEquals(1, art.copyNo)
+        assertFalse(art.hasDrawing)
+        assertFalse(art.completed)
+        assertEquals(art.id, repo.latestFor(syntheticPage.id)?.id)
 
-        assertTrue(coloring.id != drawing.id)
-        assertEquals(CanvasMode.COLORING, coloring.mode)
-        assertEquals(CanvasMode.DRAWING, drawing.mode)
-        assertEquals(1, coloring.copyNo)
-        assertEquals(1, drawing.copyNo)
-        assertEquals(coloring.id, repo.latestFor(syntheticPage.id, CanvasMode.COLORING)?.id)
-        assertEquals(drawing.id, repo.latestFor(syntheticPage.id, CanvasMode.DRAWING)?.id)
+        // File paths are distinct on the same artwork id.
+        val cPaint = repo.paintFile(art.id, CanvasMode.COLORING)
+        val cThumb = repo.thumbFile(art.id, CanvasMode.COLORING)
+        val dPaint = repo.paintFile(art.id, CanvasMode.DRAWING)
+        val dThumb = repo.thumbFile(art.id, CanvasMode.DRAWING)
+        assertTrue(cPaint != dPaint)
+        assertTrue(cThumb != dThumb)
 
-        assertTrue(repo.saveFiles(coloring.id, progress = 0.95f, writePaint = { it.writeText("c") }))
-        assertTrue(repo.saveFiles(drawing.id, progress = 1.0f, writePaint = { it.writeText("d") }))
-        assertTrue(repo.get(coloring.id)!!.completed)
-        assertFalse("drawing artworks must not be marked completed", repo.get(drawing.id)!!.completed)
-        assertEquals("c", repo.paintFile(coloring.id).readText())
-        assertEquals("d", repo.paintFile(drawing.id).readText())
+        // Save coloring first (progress = 0.95f), then drawing (progress = 0f).
+        val revColor1 = repo.nextSaveRevision()
+        val revDraw1 = repo.nextSaveRevision()
+        assertTrue(
+            repo.saveFiles(
+                id = art.id,
+                progress = 0.95f,
+                revision = revColor1,
+                mode = CanvasMode.COLORING,
+                writePaint = { it.writeText("color-1") },
+                writeThumb = { it.writeText("color-thumb-1") },
+            ),
+        )
+        assertTrue(
+            repo.saveFiles(
+                id = art.id,
+                progress = 0f,
+                revision = revDraw1,
+                mode = CanvasMode.DRAWING,
+                writePaint = { it.writeText("draw-1") },
+                writeThumb = { it.writeText("draw-thumb-1") },
+            ),
+        )
 
-        // Legacy index.json entries without "mode" default to COLORING.
+        val afterDraw = repo.get(art.id)!!
+        assertEquals("drawing save must preserve coloring progress", 0.95f, afterDraw.progress, 0.0001f)
+        assertTrue("coloring completed flag must stay true after drawing save", afterDraw.completed)
+        assertTrue("hasDrawing must be set after drawing save", afterDraw.hasDrawing)
+        assertEquals("color-1", cPaint.readText())
+        assertEquals("color-thumb-1", cThumb.readText())
+        assertEquals("draw-1", dPaint.readText())
+        assertEquals("draw-thumb-1", dThumb.readText())
+        assertEquals(1, repo.works.value.size)
+
+        // Independent revision guard: newer drawing revision committing first must not block older coloring revision.
+        val revColor2 = repo.nextSaveRevision()
+        val revDraw2 = repo.nextSaveRevision()
+        assertTrue(
+            repo.saveFiles(
+                id = art.id,
+                progress = 0f,
+                revision = revDraw2,
+                mode = CanvasMode.DRAWING,
+                writePaint = { it.writeText("draw-2") },
+                writeThumb = { it.writeText("draw-thumb-2") },
+            ),
+        )
+        assertTrue(
+            repo.saveFiles(
+                id = art.id,
+                progress = 0.98f,
+                revision = revColor2,
+                mode = CanvasMode.COLORING,
+                writePaint = { it.writeText("color-2") },
+                writeThumb = { it.writeText("color-thumb-2") },
+            ),
+        )
+        val afterBoth = repo.get(art.id)!!
+        assertEquals(0.98f, afterBoth.progress, 0.0001f)
+        assertTrue("coloring save must preserve hasDrawing", afterBoth.hasDrawing)
+        assertEquals("color-2", cPaint.readText())
+        assertEquals("draw-2", dPaint.readText())
+
+        // Coordinator uses separate lanes per (artworkId, mode): switching modes never drops unstarted save.
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val coordinator = ArtworkSaveCoordinator(appScope)
+            val colorStarted = CompletableDeferred<Unit>()
+            val allowColorFinish = CompletableDeferred<Unit>()
+            val ran = CopyOnWriteArrayList<String>()
+
+            val revC3 = repo.nextSaveRevision()
+            val revD3 = repo.nextSaveRevision()
+            val jColor = coordinator.enqueue(art.id, revC3, CanvasMode.COLORING) {
+                colorStarted.complete(Unit)
+                allowColorFinish.await()
+                ran += "color-3"
+                repo.saveFiles(art.id, progress = 0.99f, revision = revC3, mode = CanvasMode.COLORING, writePaint = { it.writeText("color-3") })
+            }
+            colorStarted.await()
+            val jDraw = coordinator.enqueue(art.id, revD3, CanvasMode.DRAWING) {
+                ran += "draw-3"
+                repo.saveFiles(art.id, progress = 0f, revision = revD3, mode = CanvasMode.DRAWING, writePaint = { it.writeText("draw-3") })
+            }
+            jDraw.join()
+            allowColorFinish.complete(Unit)
+            jColor.join()
+            coordinator.awaitIdle(art.id)
+
+            assertTrue("both mode lanes must run", ran.containsAll(listOf("color-3", "draw-3")))
+            assertEquals("color-3", cPaint.readText())
+            assertEquals("draw-3", dPaint.readText())
+        } finally {
+            appScope.cancel()
+        }
+
+        // Deleting the single work removes all 4 files.
+        repo.delete(art.id)
+        assertNull(repo.get(art.id))
+        assertFalse(cPaint.exists())
+        assertFalse(cThumb.exists())
+        assertFalse(dPaint.exists())
+        assertFalse(dThumb.exists())
+
+        // deleteWhere also removes all 4 files for matching works.
+        val doomed = repo.create(syntheticPage.copy(id = "ai_doomed_1"))
+        for (m in CanvasMode.entries) {
+            repo.paintFile(doomed.id, m).writeText("p")
+            repo.thumbFile(doomed.id, m).writeText("t")
+        }
+        assertEquals(1, repo.deleteWhere { it.pageId == "ai_doomed_1" })
+        for (m in CanvasMode.entries) {
+            assertFalse(repo.paintFile(doomed.id, m).exists())
+            assertFalse(repo.thumbFile(doomed.id, m).exists())
+        }
+
+        // Legacy index.json entries containing "mode" reload cleanly without crashing.
         File(tempDir, "index.json").writeText(
-            """{"works":[{"id":"w_legacy_1","pageId":"ai_1","pageTitle":"Legacy","copyNo":1,"createdAt":1,"updatedAt":2,"progress":0.92,"exported":false}]}""",
+            """{"works":[{"id":"w_legacy_1","pageId":"ai_1","pageTitle":"Legacy","copyNo":1,"createdAt":1,"updatedAt":2,"progress":0.92,"exported":false,"mode":"COLORING"}]}""",
         )
         val reloaded = ArtworkRepository(tempDir)
         val legacy = reloaded.get("w_legacy_1")!!
-        assertEquals(CanvasMode.COLORING, legacy.mode)
         assertTrue(legacy.completed)
+        assertFalse(legacy.hasDrawing)
     }
 }

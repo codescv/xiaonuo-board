@@ -37,23 +37,28 @@ class ArtworkSaveCoordinator(
     private val lock = Any()
     private val lanes = HashMap<String, Lane>()
 
+    private fun laneKey(artworkId: String, mode: CanvasMode) = "$artworkId:${mode.name}"
+
     /**
-     * Enqueues a save task for [artworkId] with monotonic [revision].
+     * Enqueues a save task for ([artworkId], [mode]) with monotonic [revision].
      *
      * Returns a [Job] that completes when this task finishes executing OR is superseded by a newer
-     * revision before starting (in which case [block] is never invoked).
+     * revision before starting (in which case [block] is never invoked). Coloring and drawing layers
+     * use separate lanes so switching modes never drops an unstarted save of the previous layer.
      */
     fun enqueue(
         artworkId: String,
         revision: Long,
+        mode: CanvasMode = CanvasMode.COLORING,
         block: suspend () -> Unit,
     ): Job {
+        val key = laneKey(artworkId, mode)
         val done = CompletableDeferred<Unit>()
         var superseded: CompletableDeferred<Unit>? = null
         var laneToStart: Lane? = null
 
         synchronized(lock) {
-            val lane = lanes.getOrPut(artworkId) { Lane() }
+            val lane = lanes.getOrPut(key) { Lane() }
             val existing = lane.pending
             if (existing != null && revision <= existing.revision) {
                 done.complete(Unit)
@@ -72,28 +77,41 @@ class ArtworkSaveCoordinator(
 
         laneToStart?.let { lane ->
             try {
-                val worker = scope.launch { drain(artworkId, lane) }
+                val worker = scope.launch { drain(key, lane) }
                 // Covers launching onto an already-canceled scope where the coroutine body never runs.
-                worker.invokeOnCompletion { cleanupLane(artworkId, lane) }
+                worker.invokeOnCompletion { cleanupLane(key, lane) }
             } catch (t: Throwable) {
-                cleanupLane(artworkId, lane)
+                cleanupLane(key, lane)
                 throw t
             }
         }
         return done
     }
 
-    /** Suspends until all currently running and pending saves for [artworkId] finish. */
-    suspend fun awaitIdle(artworkId: String) {
+    /**
+     * Suspends until all currently running and pending saves for [artworkId] finish.
+     * Pass [mode] to wait for a single layer, or `null` to wait for both coloring and drawing.
+     */
+    suspend fun awaitIdle(artworkId: String, mode: CanvasMode? = null) {
+        if (mode != null) {
+            awaitLane(laneKey(artworkId, mode))
+        } else {
+            for (m in CanvasMode.entries) {
+                awaitLane(laneKey(artworkId, m))
+            }
+        }
+    }
+
+    private suspend fun awaitLane(key: String) {
         val waiter = synchronized(lock) {
-            val lane = lanes[artworkId] ?: return
+            val lane = lanes[key] ?: return
             if (!lane.running && lane.pending == null) return
             CompletableDeferred<Unit>().also { lane.idleWaiters += it }
         }
         waiter.await()
     }
 
-    private suspend fun drain(artworkId: String, lane: Lane) {
+    private suspend fun drain(key: String, lane: Lane) {
         try {
             while (true) {
                 var idleWaiters: List<CompletableDeferred<Unit>> = emptyList()
@@ -106,7 +124,7 @@ class ArtworkSaveCoordinator(
                         lane.running = false
                         idleWaiters = lane.idleWaiters.toList()
                         lane.idleWaiters.clear()
-                        if (lanes[artworkId] === lane) lanes.remove(artworkId)
+                        if (lanes[key] === lane) lanes.remove(key)
                         null
                     }
                 }
@@ -125,11 +143,11 @@ class ArtworkSaveCoordinator(
                 }
             }
         } finally {
-            cleanupLane(artworkId, lane)
+            cleanupLane(key, lane)
         }
     }
 
-    private fun cleanupLane(artworkId: String, lane: Lane) {
+    private fun cleanupLane(key: String, lane: Lane) {
         var abandonedPending: CompletableDeferred<Unit>? = null
         var idleWaiters: List<CompletableDeferred<Unit>> = emptyList()
         synchronized(lock) {
@@ -139,7 +157,7 @@ class ArtworkSaveCoordinator(
             lane.pending = null
             idleWaiters = lane.idleWaiters.toList()
             lane.idleWaiters.clear()
-            if (lanes[artworkId] === lane) lanes.remove(artworkId)
+            if (lanes[key] === lane) lanes.remove(key)
         }
         abandonedPending?.complete(Unit)
         idleWaiters.forEach { it.complete(Unit) }

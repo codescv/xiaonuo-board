@@ -40,7 +40,6 @@ private const val HOME_ROWS = 2 // paged grid: no scrolling → no E-Ink smearin
 fun HomeScreen(
     container: AppContainer,
     onNewWork: () -> Unit,
-    onOpenArtwork: (Artwork) -> Unit,
     onContinueColoring: (Artwork) -> Unit,
     onContinueDrawing: (Artwork) -> Unit,
     onOpenCharacters: () -> Unit,
@@ -91,7 +90,6 @@ fun HomeScreen(
                     container,
                     item,
                     mod,
-                    onOpen = { onOpenArtwork(item) },
                     onContinueColoring = { onContinueColoring(item) },
                     onContinueDrawing = { onContinueDrawing(item) },
                 )

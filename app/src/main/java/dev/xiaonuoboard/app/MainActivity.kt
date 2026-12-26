@@ -33,6 +33,7 @@ import dev.xiaonuoboard.app.i18n.AppStrings
 import dev.xiaonuoboard.app.i18n.LocalAppStrings
 import dev.xiaonuoboard.app.ui.CanvasScreen
 import dev.xiaonuoboard.app.ui.CharactersScreen
+import dev.xiaonuoboard.app.ui.DataManageTab
 import dev.xiaonuoboard.app.ui.Eink
 import dev.xiaonuoboard.app.ui.GenerateDraft
 import dev.xiaonuoboard.app.ui.GenerateScreen
@@ -51,13 +52,12 @@ sealed interface Screen {
         val artworkId: String?,
         val mode: CanvasMode = CanvasMode.COLORING,
         val fresh: Boolean = false,
-        val peerArtworkId: String? = null,
     ) : Screen
     /** Choose a saved AI picture, or make a new one. */
     data object PagePicker : Screen
     data object Generate : Screen
-    /** Reference characters (user-imported, named pictures). */
-    data object Characters : Screen
+    /** Data management: reference characters & generated/imported pictures. */
+    data class Characters(val tab: DataManageTab = DataManageTab.CHARACTERS) : Screen
     data object Settings : Screen
 }
 
@@ -150,16 +150,13 @@ fun XiaonuoApp(container: AppContainer) {
                 Screen.Home -> HomeScreen(
                     container = container,
                     onNewWork = { push(Screen.PagePicker) },
-                    onOpenArtwork = { art -> push(Screen.Canvas(art.pageId, art.id, mode = art.mode)) },
                     onContinueColoring = { art ->
-                        val id = if (art.mode == CanvasMode.COLORING) art.id else container.artworks.latestFor(art.pageId, CanvasMode.COLORING)?.id
-                        push(Screen.Canvas(art.pageId, id, mode = CanvasMode.COLORING, fresh = id == null))
+                        push(Screen.Canvas(art.pageId, art.id, mode = CanvasMode.COLORING))
                     },
                     onContinueDrawing = { art ->
-                        val id = if (art.mode == CanvasMode.DRAWING) art.id else container.artworks.latestFor(art.pageId, CanvasMode.DRAWING)?.id
-                        push(Screen.Canvas(art.pageId, id, mode = CanvasMode.DRAWING, fresh = id == null))
+                        push(Screen.Canvas(art.pageId, art.id, mode = CanvasMode.DRAWING))
                     },
-                    onOpenCharacters = { push(Screen.Characters) },
+                    onOpenCharacters = { push(Screen.Characters()) },
                     onOpenSettings = { gateTarget = Screen.Settings },
                 )
                 is Screen.Canvas -> key(screen.pageId, screen.mode) {
@@ -170,15 +167,13 @@ fun XiaonuoApp(container: AppContainer) {
                         mode = screen.mode,
                         onArtworkCreated = { id -> replaceTop(screen.copy(artworkId = id, fresh = false)) },
                         onSwitchMode = { newMode, currentId ->
-                            val targetId = screen.peerArtworkId?.takeIf { container.artworks.get(it)?.mode == newMode }
-                                ?: container.artworks.latestFor(screen.pageId, newMode)?.id
+                            val id = currentId ?: screen.artworkId
                             replaceTop(
                                 Screen.Canvas(
                                     pageId = screen.pageId,
-                                    artworkId = targetId,
+                                    artworkId = id,
                                     mode = newMode,
-                                    fresh = targetId == null,
-                                    peerArtworkId = currentId ?: screen.artworkId,
+                                    fresh = id == null,
                                 ),
                             )
                         },
@@ -197,10 +192,24 @@ fun XiaonuoApp(container: AppContainer) {
                     container = container,
                     draft = generateDraft,
                     onBack = { pop() },
-                    onManageCharacters = { push(Screen.Characters) },
+                    onManageCharacters = { push(Screen.Characters(DataManageTab.CHARACTERS)) },
                     onColorNow = { pageId -> openPicked(pageId) },
                 )
-                Screen.Characters -> CharactersScreen(container = container, onBack = { pop() })
+                is Screen.Characters -> CharactersScreen(
+                    container = container,
+                    tab = screen.tab,
+                    onTabChange = { nextTab -> replaceTop(Screen.Characters(nextTab)) },
+                    onGeneratePicture = {
+                        val prevGen = stack.indexOfLast { it is Screen.Generate }
+                        if (prevGen >= 0) {
+                            stack = stack.take(prevGen + 1)
+                        } else {
+                            generateDraft.reset()
+                            push(Screen.Generate)
+                        }
+                    },
+                    onBack = { pop() },
+                )
                 Screen.Settings -> SettingsScreen(
                     container = container,
                     onBack = { pop() },

@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.xiaonuoboard.app.AppContainer
+import dev.xiaonuoboard.app.ai.AiPipeline
 import dev.xiaonuoboard.app.data.BitmapIO
+import dev.xiaonuoboard.app.data.CanvasMode
 import dev.xiaonuoboard.app.data.CharacterRepository
 import dev.xiaonuoboard.app.data.ColoringPage
 import dev.xiaonuoboard.app.data.PageSource
@@ -54,19 +56,24 @@ import kotlinx.coroutines.withContext
 private const val CHAR_COLUMNS = 3
 private const val CHAR_ROWS = 2
 
-private enum class DataTab { CHARACTERS, PICTURES }
+enum class DataManageTab { CHARACTERS, PICTURES }
 
 /** A picked picture waiting for its name. */
 private class PendingCharacter(val bitmap: Bitmap, val suggested: String)
 
 /** Data management ("数据管理"): manage reference characters and generated/imported pictures. */
 @Composable
-fun CharactersScreen(container: AppContainer, onBack: () -> Unit) {
+fun CharactersScreen(
+    container: AppContainer,
+    tab: DataManageTab,
+    onTabChange: (DataManageTab) -> Unit,
+    onGeneratePicture: () -> Unit,
+    onBack: () -> Unit,
+) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val characters by container.characters.characters.collectAsState()
-    var tab by remember { mutableStateOf(DataTab.CHARACTERS) }
     var pages by remember { mutableStateOf(container.pages.customPages()) }
     var pageIndex by remember { mutableIntStateOf(0) }
     var picPageIndex by remember { mutableIntStateOf(0) }
@@ -115,6 +122,36 @@ fun CharactersScreen(container: AppContainer, onBack: () -> Unit) {
         }
     }
 
+    val importPicture = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val currentStrings = s
+        busy = true
+        status = currentStrings.settingsImportBusy
+        scope.launch {
+            val page = withContext(Dispatchers.Default) {
+                runCatching {
+                    val bmp = BitmapIO.decodeUri(context, uri) ?: error(currentStrings.settingsImportDecodeError)
+                    val out = try { AiPipeline.importLocal(bmp, currentStrings) } finally { bmp.recycle() }
+                    try {
+                        val suffix = (System.currentTimeMillis() % 100000).toString()
+                        container.pages.saveCustomPage(currentStrings.settingsImportTitle(suffix), out.line, out.ref, "imported", out.regions)
+                    } finally {
+                        out.line.recycle()
+                        out.ref?.recycle()
+                    }
+                }
+            }
+            busy = false
+            page.onSuccess {
+                pages = container.pages.customPages()
+                picPageIndex = 0
+                status = currentStrings.dataPictureImported(it.title)
+            }.onFailure {
+                status = currentStrings.settingsImportFailed(it.message)
+            }
+        }
+    }
+
     val perPage = CHAR_COLUMNS * CHAR_ROWS
     val pageCount = maxOf(1, (characters.size + perPage - 1) / perPage)
     val current = pageIndex.coerceIn(0, pageCount - 1)
@@ -126,26 +163,45 @@ fun CharactersScreen(container: AppContainer, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             EinkIconTextButton(s.back, leading = { tint -> KidIcons.BackArrow(tint, Modifier.size(28.dp)) }) { onBack() }
-            Text(s.dataManageTitle, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            if (tab == DataTab.CHARACTERS) {
-                EinkButton(s.charsAdd, selected = true, enabled = !busy) {
+            Text(
+                s.dataManageTitle,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (tab == DataManageTab.CHARACTERS) {
+                EinkButton(s.charsAdd, selected = true, enabled = !busy, fontSize = 15) {
                     runCatching { pick.launch(arrayOf("image/*")) }.onFailure { status = s.charsPickerUnavailable }
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EinkButton(s.pickImportTitle, enabled = !busy, fontSize = 15) {
+                        runCatching { importPicture.launch(arrayOf("image/*")) }.onFailure { status = s.charsPickerUnavailable }
+                    }
+                    EinkButton(s.dataGeneratePicture, selected = true, enabled = !busy, fontSize = 15) {
+                        onGeneratePicture()
+                    }
                 }
             }
         }
         EinkSegmented(
             options = listOf(
-                DataTab.CHARACTERS to s.charsTitle(characters.size),
-                DataTab.PICTURES to s.dataTabPictures(pages.size),
+                DataManageTab.CHARACTERS to s.charsTitle(characters.size),
+                DataManageTab.PICTURES to s.dataTabPictures(pages.size),
             ),
             selected = tab,
             fontSize = 15,
         ) {
-            tab = it
+            onTabChange(it)
             status = null
+            if (it == DataManageTab.PICTURES) {
+                pages = container.pages.customPages()
+            }
         }
-        if (tab == DataTab.CHARACTERS) {
-            status?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        status?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        if (tab == DataManageTab.CHARACTERS) {
             if (characters.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(s.charsEmpty, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -168,7 +224,11 @@ fun CharactersScreen(container: AppContainer, onBack: () -> Unit) {
                         p.refPath?.let { ThumbCache.invalidate("file:$it") }
                         container.artworks.works.value
                             .filter { it.pageId == p.id }
-                            .forEach { ThumbCache.invalidate("file:${container.artworks.thumbFile(it.id).absolutePath}") }
+                            .forEach { art ->
+                                for (m in CanvasMode.entries) {
+                                    ThumbCache.invalidate("file:${container.artworks.thumbFile(art.id, m).absolutePath}")
+                                }
+                            }
                         container.artworks.deleteWhere { it.pageId == p.id }
                         container.pages.deleteCustomPage(p.id)
                         pages = container.pages.customPages()
