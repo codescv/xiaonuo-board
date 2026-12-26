@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,6 +100,13 @@ fun GenerateScreen(
     val disposed = remember { AtomicBoolean(false) }
     val recorder = remember { VoiceRecorder() }
     val locked = phase != GenPhase.IDLE
+
+    // Listening, recognising, drawing and saving take a while: keep the screen from sleeping meanwhile.
+    val hostView = LocalView.current
+    DisposableEffect(locked) {
+        hostView.keepScreenOn = locked
+        onDispose { hostView.keepScreenOn = false }
+    }
 
     // Free the preview bitmaps when a result is replaced or the screen leaves, after every job that reads them.
     DisposableEffect(result) {
@@ -272,6 +280,7 @@ fun GenerateScreen(
                 container.pages.saveCustomPage(
                     title, g.output.line, g.output.ref, "ai", g.output.regions,
                     characters = g.prompt.characterIds, prompt = g.prompt.transcript.ifBlank { request },
+                    subject = g.prompt.subject,
                 )
             }
         }

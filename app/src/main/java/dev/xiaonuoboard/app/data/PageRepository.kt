@@ -19,6 +19,8 @@ data class CustomPageMeta(
     val regions: Int = 0,
     val characters: List<String> = emptyList(),
     val prompt: String = "",
+    /** English picture description the image model was given (characters as `{C1}`, `{C2}` …). */
+    val subject: String = "",
 )
 
 enum class PageSource { AI, IMPORTED }
@@ -79,6 +81,7 @@ class PageRepository(private val context: Context) {
         regions: Int,
         characters: List<String> = emptyList(),
         prompt: String = "",
+        subject: String = "",
     ): ColoringPage {
         val id = "${if (source == "imported") "imp" else "ai"}_${System.currentTimeMillis()}"
         val dir = File(aiDir, id).apply { mkdirs() }
@@ -88,7 +91,7 @@ class PageRepository(private val context: Context) {
         val meta = CustomPageMeta(
             id = id, title = title, source = source, createdAt = System.currentTimeMillis(),
             palette = palette.map { PaletteExtractor.toHex(it) }, hasRef = ref != null, regions = regions,
-            characters = characters, prompt = prompt,
+            characters = characters, prompt = prompt, subject = subject,
         )
         File(dir, "meta.json").writeText(json.encodeToString(CustomPageMeta.serializer(), meta))
         return findPage(id)!!
