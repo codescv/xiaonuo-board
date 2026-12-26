@@ -113,7 +113,6 @@ interface AppStrings {
     val genTextPlaceholder: String
     val genTooManyCharactersTemplate: String // %d = max characters
     val genNeedRequest: String
-    val genDifficultyLabel: String
     val genButton: String
     val genUnderstanding: String
     val genNotUnderstood: String
@@ -548,7 +547,6 @@ override val language = ResolvedLanguage.ZH
     override val genTextPlaceholder = "例如：艾莎和安娜一起堆雪人"
     override val genTooManyCharactersTemplate = "最多选 %d 个人物"
     override val genNeedRequest = "请先说一句话、打字，或者选一个人物"
-    override val genDifficultyLabel = "线条难度"
     override val genButton = "开始生成"
     override val genUnderstanding = "正在理解…"
     override val genNotUnderstood = "没听明白，请再说一次或打字"
@@ -879,7 +877,6 @@ override val language = ResolvedLanguage.EN
     override val genTextPlaceholder = "e.g., Elsa and Anna building a snowman"
     override val genTooManyCharactersTemplate = "Pick up to %d characters"
     override val genNeedRequest = "Say something, type, or pick a character first"
-    override val genDifficultyLabel = "Line difficulty"
     override val genButton = "Generate"
     override val genUnderstanding = "Understanding…"
     override val genNotUnderstood = "Didn't catch that. Please try again or type."
@@ -1210,7 +1207,6 @@ override val language = ResolvedLanguage.JA
     override val genTextPlaceholder = "例：エルサとアナが雪だるまを作る"
     override val genTooManyCharactersTemplate = "キャラクターは %d 人までです"
     override val genNeedRequest = "話すか入力するか、キャラクターを選んでください"
-    override val genDifficultyLabel = "線の難しさ"
     override val genButton = "生成する"
     override val genUnderstanding = "内容を理解中…"
     override val genNotUnderstood = "聞き取れませんでした。もう一度話すか入力してください"

@@ -44,6 +44,7 @@ import androidx.core.content.ContextCompat
 import dev.xiaonuoboard.app.AppContainer
 import dev.xiaonuoboard.app.ai.AiPipeline
 import dev.xiaonuoboard.app.ai.GeminiException
+import dev.xiaonuoboard.app.ai.GeminiModels
 import dev.xiaonuoboard.app.ai.InlineImage
 import dev.xiaonuoboard.app.ai.InterpretedPrompt
 import dev.xiaonuoboard.app.ai.PromptBuilder
@@ -60,7 +61,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GenerateDraft {
     var text by mutableStateOf("")
     var selected by mutableStateOf(listOf<String>())
-    var difficulty by mutableStateOf(PromptBuilder.Difficulty.EASY)
 
     fun reset() {
         text = ""
@@ -92,6 +92,7 @@ fun GenerateScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val characters by container.characters.characters.collectAsState()
+    val settings by container.settings.settings.collectAsState()
     var phase by remember { mutableStateOf(GenPhase.IDLE) }
     var status by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<GenResult?>(null) }
@@ -216,7 +217,6 @@ fun GenerateScreen(
         }
         // Reuse the spoken request's understanding when nothing was edited since.
         val cached = understood?.takeIf { it.text == request && it.characterIds == chosen }?.prompt
-        val level = draft.difficulty
         val model = container.settings.current.understandingModel
         phase = GenPhase.GENERATING
         result = null
@@ -244,7 +244,7 @@ fun GenerateScreen(
                 }
                 val ids = ip.characterIds
                 val refs = ids.map { InlineImage("image/jpeg", container.characters.imageFile(it).readBytes()) }
-                val prompt = PromptBuilder.scene(PromptInterpreter.expandSubject(ip.subject, ids.size), ids.size, level)
+                val prompt = PromptBuilder.scene(PromptInterpreter.expandSubject(ip.subject, ids.size), ids.size, PromptBuilder.Difficulty.EASY)
                 val out = container.aiPipeline.run(prompt, strings = currentStrings, references = refs) { _, msg ->
                     scope.launch { status = msg }
                 }
@@ -342,9 +342,14 @@ fun GenerateScreen(
             ) { onMicTap() }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(s.genDifficultyLabel, fontWeight = FontWeight.ExtraBold)
-            EinkSegmented(PromptBuilder.Difficulty.entries.map { it to it.label(s) }, draft.difficulty, Modifier.weight(1f)) {
-                if (!locked) draft.difficulty = it
+            Text(s.settingsModelLabel, fontWeight = FontWeight.ExtraBold)
+            val modelOptions = remember(settings.model) {
+                val base = GeminiModels.OPTIONS.map { it.id to it.baseLabel }
+                val cur = settings.model.trim()
+                if (cur.isNotEmpty() && GeminiModels.OPTIONS.none { it.id == cur }) base + (cur to cur) else base
+            }
+            EinkSegmented(modelOptions, settings.model, Modifier.weight(1f), fontSize = 14, enabled = !locked) { modelId ->
+                container.settings.update { it.copy(model = modelId) }
             }
         }
         EinkButton(

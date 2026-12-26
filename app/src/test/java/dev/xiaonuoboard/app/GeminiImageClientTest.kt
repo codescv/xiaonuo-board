@@ -406,4 +406,59 @@ class GeminiImageClientTest {
         }
         assertEquals(2, server.requestCount)
     }
+
+    @Test
+    fun imageRequestSetsStandardSafetyOffByDefault() {
+        val body = Json.parseToJsonElement(client().buildRequestBody("draw", emptyList())).jsonObject
+        val safety = body["safetySettings"]!!.jsonArray
+        assertEquals(5, safety.size)
+        for (item in safety) {
+            assertEquals("OFF", item.jsonObject["threshold"]!!.jsonPrimitive.content)
+        }
+        val imageCfg = body["generationConfig"]!!.jsonObject["imageConfig"]!!.jsonObject
+        assertEquals("3:4", imageCfg["aspectRatio"]!!.jsonPrimitive.content)
+        assertEquals(null, imageCfg["personGeneration"])
+        assertEquals(null, imageCfg["prominentPeople"])
+    }
+
+    @Test
+    fun generateFallsBackSafetyProfileOnHttp400() {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"code":400,"message":"Invalid threshold \"OFF\""}}"""))
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"code":400,"message":"safetySettings unsupported"}}"""))
+        server.enqueue(imageResponse())
+        server.enqueue(imageResponse())
+
+        val c = client()
+        assertArrayEquals(png, c.generate("x").firstImage.bytes)
+        assertEquals(3, server.requestCount)
+
+        val body1 = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(5, body1["safetySettings"]!!.jsonArray.size)
+        assertEquals("OFF", body1["safetySettings"]!!.jsonArray[0].jsonObject["threshold"]!!.jsonPrimitive.content)
+
+        val body2 = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(5, body2["safetySettings"]!!.jsonArray.size)
+        assertEquals("BLOCK_NONE", body2["safetySettings"]!!.jsonArray[0].jsonObject["threshold"]!!.jsonPrimitive.content)
+
+        val body3 = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(null, body3["safetySettings"])
+
+        // Second call uses the cached NONE profile directly (no wasted 400 round trips).
+        assertArrayEquals(png, c.generate("y").firstImage.bytes)
+        assertEquals(4, server.requestCount)
+        val body4 = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(null, body4["safetySettings"])
+    }
+
+    @Test
+    fun generateDoesNotFallbackSafetyProfileOnHttp403() {
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":{"code":403,"message":"Forbidden"}}"""))
+        try {
+            client().generate("x")
+            fail("expected GeminiException")
+        } catch (e: GeminiException) {
+            assertEquals(403, e.httpCode)
+        }
+        assertEquals(1, server.requestCount)
+    }
 }

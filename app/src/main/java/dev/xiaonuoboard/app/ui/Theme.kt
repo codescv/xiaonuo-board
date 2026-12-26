@@ -206,11 +206,12 @@ fun <T> EinkSegmented(
     selected: T,
     modifier: Modifier = Modifier,
     fontSize: Int = 17,
+    enabled: Boolean = true,
     onSelect: (T) -> Unit,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, label) ->
-            EinkButton(label, selected = value == selected, modifier = Modifier.weight(1f), fontSize = fontSize) { onSelect(value) }
+            EinkButton(label, selected = value == selected, enabled = enabled, modifier = Modifier.weight(1f), fontSize = fontSize) { onSelect(value) }
         }
     }
 }

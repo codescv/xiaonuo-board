@@ -24,6 +24,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** Selectable image models (Parent Settings). The first entry is the default. */
@@ -123,6 +124,16 @@ data class GeminiResult(
     }
 }
 
+/** Safety payload levels for v1beta image requests; falls back on HTTP 400 and caches per (host, model). */
+enum class ImageSafetyProfile {
+    /** 5 standard v1beta safety categories set to OFF. */
+    OFF,
+    /** 5 standard v1beta safety categories set to BLOCK_NONE. */
+    BLOCK_NONE,
+    /** Minimal payload: no safetySettings. */
+    NONE,
+}
+
 /**
  * Minimal direct-HTTP Gemini image client:
  * `POST {baseUrl}/v1beta/models/{model}:generateContent` with header `x-goog-api-key`,
@@ -133,8 +144,14 @@ class GeminiImageClient(
     private val http: OkHttpClient = defaultHttp(),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val acceptedSafety = ConcurrentHashMap<String, ImageSafetyProfile>()
 
-    fun buildRequestBody(prompt: String, images: List<InlineImage>, aspectRatio: String? = "3:4"): String {
+    fun buildRequestBody(
+        prompt: String,
+        images: List<InlineImage>,
+        aspectRatio: String? = "3:4",
+        safetyProfile: ImageSafetyProfile = ImageSafetyProfile.OFF,
+    ): String {
         val body = buildJsonObject {
             putJsonArray("contents") {
                 add(buildJsonObject {
@@ -151,6 +168,21 @@ class GeminiImageClient(
                         add(buildJsonObject { put("text", prompt) })
                     }
                 })
+            }
+            val threshold = when (safetyProfile) {
+                ImageSafetyProfile.OFF -> "OFF"
+                ImageSafetyProfile.BLOCK_NONE -> "BLOCK_NONE"
+                ImageSafetyProfile.NONE -> null
+            }
+            if (threshold != null) {
+                putJsonArray("safetySettings") {
+                    for (cat in SAFETY_CATEGORIES) {
+                        add(buildJsonObject {
+                            put("category", cat)
+                            put("threshold", threshold)
+                        })
+                    }
+                }
             }
             putJsonObject("generationConfig") {
                 put("responseModalities", buildJsonArray { add(JsonPrimitive("IMAGE")); add(JsonPrimitive("TEXT")) })
@@ -281,7 +313,7 @@ class GeminiImageClient(
         throw GeminiException(s.geminiParseFailed)
     }
 
-    /** Synchronous call; run on a background dispatcher. */
+    /** Synchronous call; run on a background dispatcher. Falls back on HTTP 400 if a proxy rejects extended safety/imageConfig fields. */
     fun generate(prompt: String, images: List<InlineImage> = emptyList(), aspectRatio: String? = "3:4"): GeminiResult {
         val s = AppI18n.strings()
         val cfg = configProvider()
@@ -291,42 +323,62 @@ class GeminiImageClient(
             DiagLog.log(DiagLog.AI) { "generate err model=$model reason=missing_api_key" }
             throw GeminiException(s.geminiMissingApiKeySettings)
         }
-        val started = System.nanoTime()
-        DiagLog.log(DiagLog.AI) { "generate start model=$model host=$host inputs=${images.size} aspect=${aspectRatio ?: "none"}" }
-        val request = try {
-            buildRequest(cfg, cfg.generateContentUrl(), s) {
-                post(buildRequestBody(prompt, images, aspectRatio).toRequestBody(JSON_MEDIA))
+        val profiles = ImageSafetyProfile.entries
+        val cacheKey = "$host|$model"
+        val startIdx = acceptedSafety[cacheKey]?.ordinal ?: 0
+        for (i in startIdx until profiles.size) {
+            val profile = profiles[i]
+            val started = System.nanoTime()
+            DiagLog.log(DiagLog.AI) {
+                "generate start model=$model host=$host inputs=${images.size} aspect=${aspectRatio ?: "none"} safety=${profile.name}"
             }
-        } catch (e: GeminiException) {
-            DiagLog.log(DiagLog.AI) { "generate build_err model=$model err=${safeDiagError(e.message)}" }
-            throw e
-        }
-        val response = try {
-            http.newCall(request).execute()
-        } catch (e: IOException) {
-            DiagLog.log(DiagLog.AI) { "generate net_err model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
-            throw GeminiException(s.geminiNetworkFailed(e.message), cause = e)
-        }
-        response.use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                DiagLog.log(DiagLog.AI) { "generate http_err model=$model code=${resp.code} dur=${DiagLog.ms(System.nanoTime() - started)}ms" }
-                throw GeminiException(errorMessage(resp.code, text, s), resp.code)
-            }
-            return try {
-                parseResponse(text, s).also { res ->
-                    DiagLog.log(DiagLog.AI) {
-                        "generate ok model=$model images=${res.images.size} textLen=${res.text.length} finish=${finishToken(res.finishReason)} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
-                    }
-                    if (res.images.isEmpty() && res.finishMessage.isNotBlank()) {
-                        DiagLog.log(DiagLog.AI) { "generate no_image model=$model msg=${safeDiagError(res.finishMessage)}" }
-                    }
+            val request = try {
+                buildRequest(cfg, cfg.generateContentUrl(), s) {
+                    post(buildRequestBody(prompt, images, aspectRatio, profile).toRequestBody(JSON_MEDIA))
                 }
             } catch (e: GeminiException) {
-                DiagLog.log(DiagLog.AI) { "generate parse_err model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
+                DiagLog.log(DiagLog.AI) { "generate build_err model=$model err=${safeDiagError(e.message)}" }
                 throw e
             }
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                DiagLog.log(DiagLog.AI) { "generate net_err model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
+                throw GeminiException(s.geminiNetworkFailed(e.message), cause = e)
+            }
+            val parsed = response.use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val errMsg = errorMessage(resp.code, text, s)
+                    if (resp.code == 400 && i < profiles.lastIndex) {
+                        DiagLog.log(DiagLog.AI) {
+                            "generate retry_safety model=$model from=${profile.name} to=${profiles[i + 1].name} code=400 dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(errMsg)}"
+                        }
+                        return@use null
+                    }
+                    DiagLog.log(DiagLog.AI) {
+                        "generate http_err model=$model code=${resp.code} safety=${profile.name} dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(errMsg)}"
+                    }
+                    throw GeminiException(errMsg, resp.code)
+                }
+                try {
+                    parseResponse(text, s).also { res ->
+                        acceptedSafety[cacheKey] = profile
+                        DiagLog.log(DiagLog.AI) {
+                            "generate ok model=$model images=${res.images.size} textLen=${res.text.length} finish=${finishToken(res.finishReason)} safety=${profile.name} dur=${DiagLog.ms(System.nanoTime() - started)}ms"
+                        }
+                        if (res.images.isEmpty() && res.finishMessage.isNotBlank()) {
+                            DiagLog.log(DiagLog.AI) { "generate no_image model=$model msg=${safeDiagError(res.finishMessage)}" }
+                        }
+                    }
+                } catch (e: GeminiException) {
+                    DiagLog.log(DiagLog.AI) { "generate parse_err model=$model dur=${DiagLog.ms(System.nanoTime() - started)}ms err=${safeDiagError(e.message)}" }
+                    throw e
+                }
+            }
+            if (parsed != null) return parsed
         }
+        throw GeminiException(s.geminiParseFailed)
     }
 
     /**
@@ -466,6 +518,14 @@ class GeminiImageClient(
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+
+        val SAFETY_CATEGORIES = listOf(
+            "HARM_CATEGORY_HATE_SPEECH",
+            "HARM_CATEGORY_DANGEROUS_CONTENT",
+            "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+            "HARM_CATEGORY_HARASSMENT",
+            "HARM_CATEGORY_CIVIC_INTEGRITY",
+        )
 
         fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
