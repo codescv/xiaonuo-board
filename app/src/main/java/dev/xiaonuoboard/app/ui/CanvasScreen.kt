@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -80,6 +81,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 /** Everything needed to color one artwork, loaded off the main thread. */
 private class CanvasSession(
@@ -139,14 +141,15 @@ fun CanvasScreen(
     var tool by remember { mutableStateOf(controller.tool) }
     var brush by remember { mutableStateOf(controller.brushSize) }
     var color by remember { mutableIntStateOf(s.recommended.firstOrNull() ?: controller.color) }
-    var stayInside by remember { mutableStateOf(settings.stayInsideLines) }
-    var stylusOnly by remember { mutableStateOf(settings.stylusOnly) }
     var ghost by remember { mutableStateOf(settings.ghostUnderlay) }
     var pipExpanded by remember { mutableStateOf(false) }
     var pipCollapsed by remember { mutableStateOf(false) }
     var showAllColors by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(1f) }
-    var ghostHint by remember { mutableStateOf(false) }
+    var sizePopup by remember { mutableStateOf(false) }
+    var crayonBounds by remember { mutableStateOf<UiRect?>(null) }
+    var eraserBounds by remember { mutableStateOf<UiRect?>(null) }
+    var canvasAreaBounds by remember { mutableStateOf<UiRect?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var celebrated by remember { mutableStateOf(false) }
@@ -173,7 +176,7 @@ fun CanvasScreen(
     // strokes in black / white, so a stroke changed color as soon as another crayon was tapped.
     val chromeKey = listOf(
         ghost, pipExpanded, pipCollapsed, showAllColors, confirmReset, message,
-        tool, brush, color, stayInside, stylusOnly, zoomLabel,
+        sizePopup, tool, brush, color, zoomLabel,
     )
     var chromeMounted by remember(s) { mutableStateOf(false) }
     LaunchedEffect(s, chromeKey) {
@@ -195,8 +198,8 @@ fun CanvasScreen(
     controller.tool = tool
     controller.brushSize = brush
     controller.color = color
-    controller.stayInsideLines = stayInside
-    controller.stylusOnly = stylusOnly
+    controller.stayInsideLines = settings.stayInsideLines
+    controller.stylusOnly = settings.stylusOnly
 
     /**
      * Auto-save. The UI thread only copies the paint IntArray (~2 ms); the progress scan, Bitmap
@@ -283,6 +286,13 @@ fun CanvasScreen(
             confirmReset = false
         }
     }
+    LaunchedEffect(sizePopup) {
+        if (sizePopup) {
+            delay(SIZE_POPUP_TIMEOUT_MS)
+            sizePopup = false
+        }
+    }
+    LaunchedEffect(tool, color) { sizePopup = false }
     // Activity paused (screen off, another app, system dialog…) → BOOX pen layer off until resumed.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -329,12 +339,12 @@ fun CanvasScreen(
             val snapped = RawDrawingGeometry.hardwarePreviewColor(c, eraser = false)
             color = snapped
             message = str.canvasEyedropperPicked(PaletteExtractor.toHex(snapped))
-            if (tool == Tool.ERASER) tool = Tool.FILL
+            if (tool == Tool.ERASER) tool = Tool.CRAYON
         }
     }
 
     Column(Modifier.fillMaxSize()) {
-        // ── Top toolbar (68dp, big custom vector icons for kids — zero text, zero emoji) ──
+        // ── Top toolbar (68dp, single row: big custom vector icons for kids) ──
         Row(
             Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -342,26 +352,37 @@ fun CanvasScreen(
         ) {
             val m = Modifier.weight(1f).fillMaxHeight()
             EinkIconButton(m, onClick = { canvasView?.prepareForExit(rootView); onBack() }) { tint -> KidIcons.BackArrow(tint) }
-            EinkIconButton(m, selected = tool == Tool.CRAYON, onClick = { tool = Tool.CRAYON }) { tint -> KidIcons.Crayon(tint) }
-            EinkIconButton(m, selected = tool == Tool.FILL, onClick = { tool = Tool.FILL }) { tint -> KidIcons.PaintBucket(tint) }
-            EinkIconButton(m, selected = tool == Tool.ERASER, onClick = { tool = Tool.ERASER }) { tint -> KidIcons.Eraser(tint) }
             EinkIconButton(
-                m,
-                selected = stayInside,
+                m.onGloballyPositioned { crayonBounds = it.boundsInWindow() },
+                selected = tool == Tool.CRAYON,
                 onClick = {
-                    stayInside = !stayInside
-                    container.settings.update { it.copy(stayInsideLines = stayInside) }
+                    if (tool == Tool.CRAYON) sizePopup = !sizePopup
+                    else {
+                        tool = Tool.CRAYON
+                        sizePopup = false
+                    }
                 },
-            ) { tint -> KidIcons.ClipLock(stayInside, tint) }
+            ) { tint -> KidIcons.Crayon(tint) }
+            EinkIconButton(
+                m.onGloballyPositioned { eraserBounds = it.boundsInWindow() },
+                selected = tool == Tool.ERASER,
+                onClick = {
+                    if (tool == Tool.ERASER) sizePopup = !sizePopup
+                    else {
+                        tool = Tool.ERASER
+                        sizePopup = false
+                    }
+                },
+            ) { tint -> KidIcons.Eraser(tint) }
             EinkIconButton(
                 m,
                 onClick = { if (controller.undo() == null) message = str.canvasNothingToUndo },
             ) { tint -> KidIcons.Undo(tint) }
-            EinkIconButton(
-                m,
-                selected = ghostHint,
-                onClick = { canvasView?.clearGhosting(rootView); ghostHint = false },
-            ) { tint -> KidIcons.SparkleRefresh(tint) }
+            if (zoomLabel != null) {
+                EinkButton(zoomLabel, m, fontSize = 15, minHeight = 48.dp) {
+                    canvasView?.resetZoom()
+                }
+            }
             EinkIconButton(
                 m,
                 onClick = {
@@ -394,42 +415,21 @@ fun CanvasScreen(
                     })
                 },
             ) { tint -> KidIcons.SaveExport(tint) }
-        }
-        // ── Secondary row: proportional brush size dots (no text) / zoom reset / reset page ──
-        Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (tool != Tool.FILL) {
-                val dotSizes = listOf(BrushSize.THIN to 11.dp, BrushSize.MEDIUM to 19.dp, BrushSize.THICK to 27.dp)
-                dotSizes.forEach { (b, dp) ->
-                    EinkIconButton(
-                        Modifier.width(64.dp).fillMaxHeight(),
-                        selected = brush == b,
-                        minHeight = 48.dp,
-                        onClick = { brush = b },
-                    ) { tint -> KidIcons.BrushDot(dp, tint, b.label(str)) }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (zoomLabel != null) {
-                EinkButton(zoomLabel, Modifier.fillMaxHeight(), fontSize = 15, minHeight = 48.dp) {
-                    canvasView?.resetZoom()
-                }
-            }
             if (confirmReset) {
-                EinkButton(str.canvasConfirmReset, Modifier.fillMaxHeight(), selected = true, fontSize = 15, minHeight = 48.dp) {
+                EinkButton(str.canvasConfirmReset, m, selected = true, fontSize = 15, minHeight = 48.dp) {
                     controller.reset(); confirmReset = false; celebrated = false; resetCount++
                 }
             } else {
-                EinkIconButton(Modifier.width(64.dp).fillMaxHeight(), minHeight = 48.dp, onClick = { confirmReset = true }) { tint ->
-                    KidIcons.ResetPage(tint)
+                EinkIconButton(m, onClick = { sizePopup = false; confirmReset = true }) { tint ->
+                    KidIcons.ResetPage(tint, Modifier.size(34.dp))
                 }
             }
         }
         // ── Canvas (left, never occluded) + side-docked reference PiP (right) ──
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)
+                .onGloballyPositioned { canvasAreaBounds = it.boundsInWindow() },
+        ) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AndroidView(
                     // Before API 31 (BOOX Nova Air C runs Android 11 / API 30), SurfaceView
@@ -445,7 +445,6 @@ fun CanvasScreen(
                             v.ghostVisible = ghost
                             v.onFilled = { container.sound.fill() }
                             v.onZoomChanged = { zoom = it }
-                            v.onGhostHint = { ghostHint = it }
                             // Re-queue (debounced) an auto-save that was deferred because it came due mid-stroke.
                             v.onStrokeEnded = { if (saveDeferred.getAndSet(false)) saveTicks.value = saveTicks.value + 1 }
                             v.setHostResumed(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -455,8 +454,8 @@ fun CanvasScreen(
                     update = { v ->
                         if (v.ghostVisible != ghost) v.ghostVisible = ghost
                         // BOOX TouchHelper: armed for crayon / eraser only (never the bucket), and
-                        // suspended while the enlarged reference or the reset confirmation is up.
-                        v.syncToolState(tool, brush, color, suspendRaw = pipExpanded || confirmReset)
+                        // suspended while the enlarged reference, reset confirmation, or size popup is up.
+                        v.syncToolState(tool, brush, color, suspendRaw = pipExpanded || confirmReset || sizePopup)
                         v.setRawExcludeRectsInWindow(
                             listOfNotNull(
                                 refButtonBounds?.takeIf { s.refThumb != null && pipCollapsed },
@@ -526,6 +525,42 @@ fun CanvasScreen(
                         .background(Eink.Ink, Eink.Shape).einkClick { message = null }.padding(horizontal = 14.dp, vertical = 8.dp),
                 ) { Text(msg, color = Eink.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             }
+            if (sizePopup) {
+                // Inline overlay (no Popup/Dialog window): BOOX raw drawing is suspended while open.
+                Box(Modifier.matchParentSize().einkClick { sizePopup = false })
+                val anchor = if (tool == Tool.ERASER) eraserBounds else crayonBounds
+                val area = canvasAreaBounds
+                val dotSizes = listOf(BrushSize.THIN to 11.dp, BrushSize.MEDIUM to 19.dp, BrushSize.THICK to 27.dp)
+                Row(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 4.dp)
+                        .offset {
+                            val popupW = 220.dp.roundToPx()
+                            val rawX = if (anchor != null && area != null) {
+                                (anchor.center.x - area.left - popupW / 2f).roundToInt()
+                            } else {
+                                0
+                            }
+                            val maxX = if (area != null) (area.width - popupW).roundToInt().coerceAtLeast(0) else 0
+                            IntOffset(rawX.coerceIn(0, maxX), 0)
+                        }
+                        .background(Eink.White, Eink.Shape)
+                        .border(Eink.Border, Eink.Ink, Eink.Shape)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    dotSizes.forEach { (b, dp) ->
+                        EinkIconButton(
+                            Modifier.width(64.dp).height(56.dp),
+                            selected = brush == b,
+                            minHeight = 48.dp,
+                            onClick = { brush = b; sizePopup = false },
+                        ) { tint -> KidIcons.BrushDot(dp, tint, b.label(str)) }
+                    }
+                }
+            }
         }
         // ── Palette: Recommended 6 colors always visible; full 16-color tray collapsed by default ──
         Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -538,15 +573,6 @@ fun CanvasScreen(
                 val rec = s.recommended.take(6)
                 rec.forEach { c -> ColorDot(c, selected = c == color, modifier = Modifier.weight(1f)) { color = c } }
                 repeat(6 - rec.size) { Spacer(Modifier.weight(1f)) }
-                EinkIconButton(
-                    Modifier.width(64.dp),
-                    selected = stylusOnly,
-                    onClick = {
-                        stylusOnly = !stylusOnly
-                        container.settings.update { it.copy(stylusOnly = stylusOnly) }
-                        message = if (stylusOnly) str.canvasStylusOnlyOn else str.canvasStylusOnlyOff
-                    },
-                ) { tint -> KidIcons.StylusMode(stylusOnly, tint) }
             }
             if (showAllColors) {
                 KaleidoPalette.CRAYONS.chunked(8).forEach { row ->
@@ -560,6 +586,7 @@ fun CanvasScreen(
 }
 
 private const val CONFIRM_RESET_TIMEOUT_MS = 5_000L
+private const val SIZE_POPUP_TIMEOUT_MS = 5_000L
 
 private fun UiRect.toAndroidRect() =
     android.graphics.Rect(left.toInt(), top.toInt(), kotlin.math.ceil(right).toInt(), kotlin.math.ceil(bottom).toInt())

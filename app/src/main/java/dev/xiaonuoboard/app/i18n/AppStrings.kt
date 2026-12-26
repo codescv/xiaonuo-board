@@ -186,6 +186,9 @@ interface AppStrings {
     val settingsPalmRejectionTitle: String
     val settingsInputBoth: String
     val settingsInputStylusOnly: String
+    val settingsStayInsideTitle: String
+    val settingsStayInsideOn: String
+    val settingsStayInsideOff: String
     val settingsImportTitle: String
     val settingsImportDesc: String
     val settingsImportButton: String
@@ -660,6 +663,9 @@ override val language = ResolvedLanguage.ZH
     override val settingsPalmRejectionTitle = "防误触"
     override val settingsInputBoth = "👆 手笔皆可"
     override val settingsInputStylusOnly = "✍️ 仅笔作画"
+    override val settingsStayInsideTitle = "不涂出线"
+    override val settingsStayInsideOn = "🔒 不涂出线"
+    override val settingsStayInsideOff = "🎨 自由涂鸦"
     override val settingsImportTitle = "本地导入"
     override val settingsImportDesc = "从相册 / 文件选择线稿图片，自动二值化、去噪并封口，加入「AI 魔法」图库。"
     override val settingsImportButton = "📂 从本地相册 / 文件导入"
@@ -1021,6 +1027,9 @@ override val language = ResolvedLanguage.EN
     override val settingsPalmRejectionTitle = "Palm Rejection"
     override val settingsInputBoth = "👆 Finger & Stylus"
     override val settingsInputStylusOnly = "✍️ Stylus Only"
+    override val settingsStayInsideTitle = "Stay Inside Lines"
+    override val settingsStayInsideOn = "🔒 Stay Inside"
+    override val settingsStayInsideOff = "🎨 Free Coloring"
     override val settingsImportTitle = "Local Import"
     override val settingsImportDesc = "Pick a line-art image from gallery or files to binarize, clean, close gaps, and add to AI Magic."
     override val settingsImportButton = "📂 Import from Gallery / Files"
@@ -1382,6 +1391,9 @@ override val language = ResolvedLanguage.JA
     override val settingsPalmRejectionTitle = "誤タッチ防止"
     override val settingsInputBoth = "👆 指・ペン両用"
     override val settingsInputStylusOnly = "✍️ ペン専用"
+    override val settingsStayInsideTitle = "はみ出し防止"
+    override val settingsStayInsideOn = "🔒 はみ出さない"
+    override val settingsStayInsideOff = "🎨 自由にぬる"
     override val settingsImportTitle = "ローカルから取り込み"
     override val settingsImportDesc = "ギャラリーやファイルから線画画像を選び、自動で二値化・ノイズ除去・線閉じして「AIマジック」へ追加します。"
     override val settingsImportButton = "📂 ギャラリー / ファイルから取り込む"

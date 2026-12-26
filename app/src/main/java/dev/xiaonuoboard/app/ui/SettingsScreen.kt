@@ -223,6 +223,10 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
                 EinkSegmented(listOf(false to s.settingsInputBoth, true to s.settingsInputStylusOnly), settings.stylusOnly) { on ->
                     container.settings.update { it.copy(stylusOnly = on) }
                 }
+                Text(s.settingsStayInsideTitle, fontWeight = FontWeight.Bold)
+                EinkSegmented(listOf(true to s.settingsStayInsideOn, false to s.settingsStayInsideOff), settings.stayInsideLines) { on ->
+                    container.settings.update { it.copy(stayInsideLines = on) }
+                }
                 DiagnosticsSection(container)
             }
         }
