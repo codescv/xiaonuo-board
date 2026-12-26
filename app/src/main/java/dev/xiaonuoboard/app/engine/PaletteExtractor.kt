@@ -71,28 +71,47 @@ object PaletteExtractor {
     }
 }
 
-/** Kaleido Plus–tuned 16-color high-saturation crayon palette (design spec §3.4). */
+/**
+ * The 16 crayon colors, matching BOOX built-in Notes' complete preset pen palette in panel order.
+ * Because the BOOX firmware pen layer can only draw these 16 colors, restricting crayons to them
+ * keeps the live stylus trace identical to the committed paint color.
+ */
 object KaleidoPalette {
     data class Crayon(val id: String, val argb: Int) {
         fun name(strings: AppStrings = AppI18n.strings()): String = strings.crayonName(id)
     }
 
     val CRAYONS: List<Crayon> = listOf(
-        Crayon("red", 0xFFE61919.toInt()),
-        Crayon("orange", 0xFFFF6F00.toInt()),
-        Crayon("yellow", 0xFFFFD600.toInt()),
-        Crayon("apple_green", 0xFF38B000.toInt()),
-        Crayon("forest_green", 0xFF007F5F.toInt()),
-        Crayon("sky_blue", 0xFF00B4D8.toInt()),
-        Crayon("ice_blue", 0xFF0077B6.toInt()),
-        Crayon("royal_blue", 0xFF2400FF.toInt()),
-        Crayon("lavender", 0xFF9D4EDD.toInt()),
-        Crayon("magenta", 0xFFFF006E.toInt()),
-        Crayon("peppa_pink", 0xFFFF70A6.toInt()),
-        Crayon("peach", 0xFFFFB58A.toInt()),
-        Crayon("caramel", 0xFFA45A2A.toInt()),
-        Crayon("warm_gray", 0xFF8D99AE.toInt()),
-        Crayon("black", 0xFF111111.toInt()),
+        // Row 1 (panel order)
+        Crayon("black", 0xFF000000.toInt()),
+        Crayon("dark_gray", 0xFF404040.toInt()),
+        Crayon("mid_gray", 0xFF808080.toInt()),
+        Crayon("light_gray", 0xFFC0C0C0.toInt()),
         Crayon("white", 0xFFFFFFFF.toInt()),
+        Crayon("red", 0xFFFF6163.toInt()),
+        Crayon("green", 0xFF00B036.toInt()),
+        Crayon("navy_blue", 0xFF000084.toInt()),
+        // Row 2 (panel order)
+        Crayon("aqua", 0xFF00F0FF.toInt()),
+        Crayon("violet", 0xFFEE00FF.toInt()),
+        Crayon("orange", 0xFFFFAA00.toInt()),
+        Crayon("lemon", 0xFFF0FF00.toInt()),
+        Crayon("dark_green", 0xFF008000.toInt()),
+        Crayon("purple", 0xFF9338BE.toInt()),
+        Crayon("sky_blue", 0xFF00AAFF.toInt()),
+        Crayon("orange_red", 0xFFFF4400.toInt()),
     )
+
+    val DEFAULT_RECOMMENDED: List<Int> = listOf(
+        0xFFFF6163.toInt(), // red
+        0xFFFFAA00.toInt(), // orange
+        0xFFF0FF00.toInt(), // lemon
+        0xFF00B036.toInt(), // green
+        0xFF00AAFF.toInt(), // sky_blue
+        0xFF9338BE.toInt(), // purple
+    )
+
+    /** Keeps snapped reference colors in order, removes duplicates, and tops up to [count]. */
+    fun quickRow(snapped: List<Int>, count: Int = 6): List<Int> =
+        (snapped + DEFAULT_RECOMMENDED).distinct().take(count)
 }

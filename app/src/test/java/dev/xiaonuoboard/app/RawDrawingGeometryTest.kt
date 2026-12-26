@@ -121,33 +121,35 @@ class RawDrawingGeometryTest {
     }
 
     @Test
-    fun allKaleidoPaletteCrayonsMapToVerifiedBooxNotes16Palette() {
-        val expected = mapOf(
-            "red" to RawDrawingGeometry.HW_RED,
-            "orange" to RawDrawingGeometry.HW_ORANGE_RED,
-            "yellow" to RawDrawingGeometry.HW_GOLD_YELLOW,
-            "apple_green" to RawDrawingGeometry.HW_GREEN,
-            "forest_green" to RawDrawingGeometry.HW_DARK_GREEN,
-            "sky_blue" to RawDrawingGeometry.HW_AQUA,
-            "ice_blue" to RawDrawingGeometry.HW_SKY_BLUE,
-            "royal_blue" to RawDrawingGeometry.HW_NAVY_BLUE,
-            "lavender" to RawDrawingGeometry.HW_PURPLE,
-            "magenta" to RawDrawingGeometry.HW_VIOLET,
-            "peppa_pink" to RawDrawingGeometry.HW_VIOLET,
-            "peach" to RawDrawingGeometry.HW_ORANGE_RED,
-            "caramel" to RawDrawingGeometry.HW_ORANGE_RED,
-            "warm_gray" to RawDrawingGeometry.HW_MID_GRAY,
-            "black" to RawDrawingGeometry.HW_BLACK,
-            "white" to RawDrawingGeometry.HW_WHITE,
-        )
+    fun everyCrayonIsABooxNotesColorSoLiveInkEqualsCommittedPaint() {
+        assertEquals(RawDrawingGeometry.BOOX_HARDWARE_PALETTE, KaleidoPalette.CRAYONS.map { it.argb }.toSet())
         for (crayon in KaleidoPalette.CRAYONS) {
-            val mapped = RawDrawingGeometry.hardwarePreviewColor(crayon.argb, eraser = false)
-            assertTrue(
-                "${crayon.id} mapped to #${Integer.toHexString(mapped)} outside BOOX_HARDWARE_PALETTE",
-                mapped in RawDrawingGeometry.BOOX_HARDWARE_PALETTE,
+            assertEquals(
+                "${crayon.id} live preview must equal committed paint color",
+                crayon.argb,
+                RawDrawingGeometry.hardwarePreviewColor(crayon.argb, eraser = false),
             )
-            assertEquals("${crayon.id} expected BOOX Notes native color", expected[crayon.id], mapped)
         }
+    }
+
+    @Test
+    fun snapToHardwarePaletteMapsReferenceColorsAndDropsDuplicates() {
+        val refColors = listOf(
+            0xFFB9E0FB.toInt(),
+            0xFFD29D34.toInt(),
+            0xFF86C2E8.toInt(),
+            0xFFFEA35D.toInt(),
+            0xFFE4CC6C.toInt(),
+        )
+        assertEquals(
+            listOf(
+                RawDrawingGeometry.HW_AQUA,
+                RawDrawingGeometry.HW_GOLD_YELLOW,
+                RawDrawingGeometry.HW_SKY_BLUE,
+                RawDrawingGeometry.HW_ORANGE_RED,
+            ),
+            RawDrawingGeometry.snapToHardwarePalette(refColors),
+        )
     }
 
     @Test

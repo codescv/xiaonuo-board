@@ -60,6 +60,8 @@ object RawDrawingGeometry {
      *    colors (and all 16 are exact fixed points), guaranteeing bold zero-latency real-color
      *    live ink while avoiding washed-out mid-tones and false blue tints on near-whites or
      *    dark charcoals.
+     *  - Selectable crayons are restricted to these exact 16 colors (`KaleidoPalette.CRAYONS`),
+     *    and reference/eyedropper colors are snapped here too, so live ink matches committed paint.
      */
     fun hardwarePreviewColor(argb: Int, eraser: Boolean): Int {
         if (eraser) return HW_WHITE
@@ -127,6 +129,10 @@ object RawDrawingGeometry {
             else -> HW_VIOLET
         }
     }
+
+    /** Maps reference/extracted colors onto [BOOX_HARDWARE_PALETTE], keeping order and removing duplicates. */
+    fun snapToHardwarePalette(colors: List<Int>): List<Int> =
+        colors.map { hardwarePreviewColor(it, eraser = false) }.distinct()
 
     const val ERASER_SCALE = 1.5f
 

@@ -60,6 +60,7 @@ import dev.xiaonuoboard.app.data.SaveTickGate
 import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.eink.OnyxEinkBridge
+import dev.xiaonuoboard.app.eink.RawDrawingGeometry
 import dev.xiaonuoboard.app.engine.BrushSize
 import dev.xiaonuoboard.app.engine.ColoringCanvasController
 import dev.xiaonuoboard.app.engine.KaleidoPalette
@@ -326,8 +327,9 @@ fun CanvasScreen(
         if (lum < 40) {
             message = str.canvasEyedropperBlackLine
         } else {
-            color = c or (0xFF shl 24)
-            message = str.canvasEyedropperPicked(PaletteExtractor.toHex(c))
+            val snapped = RawDrawingGeometry.hardwarePreviewColor(c, eraser = false)
+            color = snapped
+            message = str.canvasEyedropperPicked(PaletteExtractor.toHex(snapped))
             if (tool == Tool.ERASER) tool = Tool.FILL
         }
     }
@@ -609,6 +611,6 @@ private fun loadSession(container: AppContainer, pageId: String, artworkId: Stri
     paintBmp?.recycle()
     val controller = ColoringCanvasController(w, h, ink, paintPixels)
     val extracted = ref?.let { PaletteExtractor.extract(BitmapIO.pixels(it), count = 6, stride = 5) }.orEmpty()
-    val recommended = extracted.ifEmpty { page.palette }.ifEmpty { KaleidoPalette.CRAYONS.take(6).map { it.argb } }
+    val recommended = KaleidoPalette.quickRow(RawDrawingGeometry.snapToHardwarePalette(extracted.ifEmpty { page.palette }))
     return CanvasSession(page, controller, overlay, ref, refThumb, recommended)
 }

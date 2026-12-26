@@ -45,7 +45,7 @@ class ColoringCanvasController(
 
     var tool: Tool = Tool.CRAYON
     var brushSize: BrushSize = BrushSize.MEDIUM
-    var color: Int = KaleidoPalette.CRAYONS.first().argb
+    var color: Int = KaleidoPalette.DEFAULT_RECOMMENDED.first()
     /** 「不涂出线」: clip crayon/eraser strokes to the region under pen-down. */
     var stayInsideLines: Boolean = true
     /** 「仅笔作画(防误触)」: ignore finger/palm input for freehand tools. */
