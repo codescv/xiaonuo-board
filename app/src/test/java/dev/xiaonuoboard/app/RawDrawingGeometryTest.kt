@@ -133,26 +133,6 @@ class RawDrawingGeometryTest {
     }
 
     @Test
-    fun snapToHardwarePaletteMapsReferenceColorsAndDropsDuplicates() {
-        val refColors = listOf(
-            0xFFB9E0FB.toInt(),
-            0xFFD29D34.toInt(),
-            0xFF86C2E8.toInt(),
-            0xFFFEA35D.toInt(),
-            0xFFE4CC6C.toInt(),
-        )
-        assertEquals(
-            listOf(
-                RawDrawingGeometry.HW_AQUA,
-                RawDrawingGeometry.HW_GOLD_YELLOW,
-                RawDrawingGeometry.HW_SKY_BLUE,
-                RawDrawingGeometry.HW_ORANGE_RED,
-            ),
-            RawDrawingGeometry.snapToHardwarePalette(refColors),
-        )
-    }
-
-    @Test
     fun booxHardwarePaletteMatchesExact16NativeNotesColorsOpaque() {
         val expected16 = setOf(
             0xFF000000.toInt(),

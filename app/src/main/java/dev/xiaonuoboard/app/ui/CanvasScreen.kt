@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -154,6 +156,12 @@ fun CanvasScreen(
     var canvasAreaBounds by remember { mutableStateOf<UiRect?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    /** Bumped for every toast, so showing the same text again restarts its timeout. */
+    var messageSeq by remember { mutableIntStateOf(0) }
+    fun showMessage(text: String) {
+        message = text
+        messageSeq++
+    }
     var celebrated by remember { mutableStateOf(false) }
     /** Bumped on reset so an in-flight save's celebration from before the reset is dropped. */
     var resetCount by remember { mutableIntStateOf(0) }
@@ -162,9 +170,6 @@ fun CanvasScreen(
     /** An auto-save fired mid-stroke; it is re-queued as soon as that stroke ends. */
     val saveDeferred = remember { AtomicBoolean(false) }
     var canvasView by remember { mutableStateOf<ColoringCanvasView?>(null) }
-    // Window bounds of overlays drawn ON TOP of the canvas: the BOOX pen layer must not draw there
-    // (and pen taps on them must reach Compose), so they are excluded from TouchHelper raw drawing.
-    var messageBounds by remember { mutableStateOf<UiRect?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val zoomLabel = if (zoom > 1.01f) "${String.format(Locale.US, "%.1f", zoom)}×" else null
@@ -267,7 +272,7 @@ fun CanvasScreen(
                         // the page was not cleared since the snapshot.
                         if (!celebrated && !view.isReleased && resetCount == resetsAtSnapshot) {
                             celebrated = true
-                            message = celebrationText
+                            showMessage(celebrationText)
                             container.sound.cheer()
                         }
                     }
@@ -294,6 +299,15 @@ fun CanvasScreen(
         }
     }
     LaunchedEffect(tool, color) { sizePopup = false }
+    // Toasts clear themselves. Clearing one refreshes the chrome, which pauses the BOOX pen layer for
+    // a moment, so it waits until the pen is idle (never in the middle of a coloring burst).
+    LaunchedEffect(message, messageSeq) {
+        if (message != null) {
+            delay(MESSAGE_TIMEOUT_MS)
+            while (canvasView?.isPenBusy == true) delay(MESSAGE_IDLE_POLL_MS)
+            message = null
+        }
+    }
     // Activity paused (screen off, another app, system dialog…) → BOOX pen layer off until resumed.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -335,11 +349,11 @@ fun CanvasScreen(
         val c = ref.getPixel(x, y)
         val lum = (((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000
         if (lum < 40) {
-            message = str.canvasEyedropperBlackLine
+            showMessage(str.canvasEyedropperBlackLine)
         } else {
             val snapped = RawDrawingGeometry.hardwarePreviewColor(c, eraser = false)
             color = snapped
-            message = str.canvasEyedropperPicked(PaletteExtractor.toHex(snapped))
+            showMessage(str.canvasEyedropperPicked(PaletteExtractor.toHex(snapped)))
             if (tool == Tool.ERASER) tool = Tool.CRAYON
         }
     }
@@ -377,7 +391,7 @@ fun CanvasScreen(
             ) { tint -> KidIcons.Eraser(tint) }
             EinkIconButton(
                 m,
-                onClick = { if (controller.undo() == null) message = str.canvasNothingToUndo },
+                onClick = { if (controller.undo() == null) showMessage(str.canvasNothingToUndo) },
             ) { tint -> KidIcons.Undo(tint) }
             if (zoomLabel != null) {
                 EinkButton(zoomLabel, m, fontSize = 15, minHeight = 48.dp) {
@@ -394,7 +408,7 @@ fun CanvasScreen(
                     val pixels = view.snapshotPixels()
                     val currentStrings = str
                     val exportTitle = s.page.localizedTitle(currentStrings.language)
-                    message = currentStrings.canvasExportingPng
+                    showMessage(currentStrings.canvasExportingPng)
                     ioJobs.track(container.appScope.launch {
                         val result = run {
                             var snapshot: Bitmap? = null
@@ -412,7 +426,7 @@ fun CanvasScreen(
                                 snapshot?.recycle()
                             }
                         }
-                        withContext(Dispatchers.Main) { message = result }
+                        withContext(Dispatchers.Main) { showMessage(result) }
                     })
                 },
             ) { tint -> KidIcons.SaveExport(tint) }
@@ -427,11 +441,15 @@ fun CanvasScreen(
             }
         }
         // ── Canvas (left, never occluded) + right column: reference picture and all 16 crayons ──
-        Box(
+        BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)
                 .onGloballyPositioned { canvasAreaBounds = it.boundsInWindow() },
         ) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The page is fitted into the canvas view and centered; this is its drawn height, so the
+            // right column can line up with the paper's top and bottom edges.
+            val paperHeight = ((maxWidth - RIGHT_COLUMN_WIDTH - COLUMN_GAP) * (controller.height.toFloat() / controller.width))
+                .coerceIn(0.dp, maxHeight)
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
                 // The canvas keeps one size: the right column is always there, and the enlarged
                 // reference covers only the canvas.
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -460,9 +478,6 @@ fun CanvasScreen(
                             // BOOX TouchHelper: armed for crayon / eraser only (never the bucket), and
                             // suspended while the enlarged reference, reset confirmation, or size popup is up.
                             v.syncToolState(tool, brush, color, suspendRaw = pipExpanded || confirmReset || sizePopup)
-                            v.setRawExcludeRectsInWindow(
-                                listOfNotNull(messageBounds?.takeIf { message != null }).map { it.toAndroidRect() },
-                            )
                         },
                     )
                     if (s.refThumb != null && pipExpanded) {
@@ -470,19 +485,22 @@ fun CanvasScreen(
                             Modifier.align(Alignment.Center).fillMaxWidth()
                                 .background(Eink.White, Eink.Shape).border(3.dp, Eink.Ink, Eink.Shape).padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(str.canvasRefExpandedTitle, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                                 EinkButton(str.close, fontSize = 15) { pipExpanded = false }
                             }
-                            RefImage(s.ref ?: s.refThumb, Modifier.fillMaxWidth().aspectRatio(0.75f)) { fx, fy ->
+                            // As large as fits: full width, or narrower when the area is not tall enough.
+                            RefImage(s.ref ?: s.refThumb, Modifier.weight(1f, fill = false).aspectRatio(0.75f)) { fx, fy ->
                                 pickFromRef(fx, fy); pipExpanded = false
                             }
                         }
                     }
                 }
+                // Reference picture + crayon panel: together exactly as tall as the paper, aligned with it.
                 Column(
-                    Modifier.width(156.dp).fillMaxHeight().padding(top = 4.dp),
+                    Modifier.width(RIGHT_COLUMN_WIDTH).height(paperHeight).align(Alignment.CenterVertically),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (s.refThumb != null) {
@@ -520,8 +538,15 @@ fun CanvasScreen(
                             }
                         }
                     }
-                    // All 16 crayons, two per row, spread over the rest of the column.
-                    Column(Modifier.fillMaxWidth().weight(1f)) {
+                    // All 16 crayons, two per row, in a panel that ends on the paper's bottom edge.
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .background(Eink.White, Eink.Shape)
+                            .border(Eink.Border, Eink.Ink, Eink.Shape)
+                            .padding(6.dp),
+                    ) {
                         KaleidoPalette.CRAYONS.chunked(2).forEach { pair ->
                             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                 pair.forEach { c ->
@@ -531,13 +556,6 @@ fun CanvasScreen(
                         }
                     }
                 }
-            }
-            message?.let { msg ->
-                Box(
-                    Modifier.align(Alignment.BottomCenter).padding(10.dp)
-                        .onGloballyPositioned { messageBounds = it.boundsInWindow() }
-                        .background(Eink.Ink, Eink.Shape).einkClick { message = null }.padding(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text(msg, color = Eink.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             }
             if (sizePopup) {
                 // Inline overlay (no Popup/Dialog window): BOOX raw drawing is suspended while open.
@@ -588,14 +606,31 @@ fun CanvasScreen(
         } else {
             Spacer(Modifier.height(6.dp))
         }
+        // ── Toast strip: its own row under the colors, so a toast never covers the canvas or a control ──
+        Box(
+            Modifier.fillMaxWidth().height(TOAST_STRIP_HEIGHT).padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            message?.let { msg ->
+                Box(
+                    Modifier.background(Eink.Ink, Eink.Shape).einkClick { message = null }
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                ) {
+                    Text(msg, color = Eink.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 
 private const val CONFIRM_RESET_TIMEOUT_MS = 5_000L
 private const val SIZE_POPUP_TIMEOUT_MS = 5_000L
-
-private fun UiRect.toAndroidRect() =
-    android.graphics.Rect(left.toInt(), top.toInt(), kotlin.math.ceil(right).toInt(), kotlin.math.ceil(bottom).toInt())
+/** A toast clears itself after this long (and only once the pen is idle). */
+private const val MESSAGE_TIMEOUT_MS = 4_000L
+private const val MESSAGE_IDLE_POLL_MS = 200L
+private val RIGHT_COLUMN_WIDTH = 156.dp
+private val COLUMN_GAP = 8.dp
+private val TOAST_STRIP_HEIGHT = 40.dp
 
 @Composable
 private fun RefImage(bmp: Bitmap, modifier: Modifier, onPick: (Float, Float) -> Unit) {
@@ -655,7 +690,8 @@ private fun loadSession(container: AppContainer, pageId: String, artworkId: Stri
     paintBmp?.recycle()
     val controller = ColoringCanvasController(w, h, ink, paintPixels)
     val extracted = ref?.let { PaletteExtractor.extract(BitmapIO.pixels(it), count = 6, stride = 5) }.orEmpty()
-    // Bottom row = the reference picture's own colors snapped onto the 16 crayons (no defaults mixed in).
-    val recommended = RawDrawingGeometry.snapToHardwarePalette(extracted.ifEmpty { page.palette })
+    // Bottom row = the reference picture's own colors exactly as extracted (not limited to the 16
+    // crayons; in BOOX raw mode their live trace shows the nearest crayon until the repaint).
+    val recommended = extracted.ifEmpty { page.palette }
     return CanvasSession(page, controller, overlay, ref, refThumb, recommended)
 }

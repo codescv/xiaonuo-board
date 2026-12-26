@@ -180,6 +180,9 @@ class ColoringCanvasView(
     /** True while a crayon / eraser stroke is in progress (callers defer heavy work until it ends). */
     val isStroking: Boolean get() = stroking
 
+    /** A stroke is in progress or a burst of hardware-drawn strokes still awaits its repaint. */
+    val isPenBusy: Boolean get() = stroking || hwPreview || !penBurst.isEmpty
+
     private val router: InputRouter = InputRouter(
         controller = controller,
         listener = object : InputRouter.Listener {
