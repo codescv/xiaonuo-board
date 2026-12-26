@@ -97,6 +97,7 @@ class PromptInterpreterTest {
         assertTrue(prompt.contains("nicknames"))
         assertTrue(prompt.contains("near-homophones"))
         assertTrue(prompt.contains("private labels"))
+        assertTrue(prompt.contains("separate individuals"))
         assertTrue(prompt.contains("{C1}"))
     }
 

@@ -124,8 +124,8 @@ data class GeminiConfig(
 
 class GeminiException(message: String, val httpCode: Int = 0, cause: Throwable? = null) : IOException(message, cause)
 
-/** One inline media blob (image or audio) passed to / returned from the model. */
-class InlineImage(val mimeType: String, val bytes: ByteArray)
+/** One inline media blob (image or audio) passed to / returned from the model, with an optional text label placed directly before it. */
+class InlineImage(val mimeType: String, val bytes: ByteArray, val label: String? = null)
 
 data class GeminiResult(
     val images: List<InlineImage>,
@@ -197,6 +197,9 @@ class GeminiImageClient(
                     put("role", "user")
                     putJsonArray("parts") {
                         for (img in images) {
+                            if (!img.label.isNullOrBlank()) {
+                                add(buildJsonObject { put("text", img.label) })
+                            }
                             add(buildJsonObject {
                                 putJsonObject(inlineKey) {
                                     put(mimeKey, img.mimeType)

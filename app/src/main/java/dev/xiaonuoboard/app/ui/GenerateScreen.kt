@@ -217,6 +217,9 @@ fun GenerateScreen(
         }
         // Reuse the spoken request's understanding when nothing was edited since.
         val cached = understood?.takeIf { it.text == request && it.characterIds == chosen }?.prompt
+        // Clear selected characters immediately so they never bleed into the next generation.
+        draft.selected = emptyList()
+        understood = null
         val model = container.settings.current.understandingModel
         phase = GenPhase.GENERATING
         result = null
@@ -259,8 +262,6 @@ fun GenerateScreen(
             phase = GenPhase.IDLE
             out.onSuccess { g ->
                 result = g
-                draft.selected = g.prompt.characterIds
-                understood = Understood(request, g.prompt.characterIds, g.prompt)
                 status = currentStrings.genDone +
                     (if (g.usedFallback) currentStrings.genFallbackNote else "") +
                     (if (!g.output.qcPassed || g.output.ref == null) "\n" + g.output.note else "")

@@ -46,6 +46,7 @@ object PromptInterpreter {
         appendLine("  Refer to each character in character_ids ONLY by its placeholder: {C1} for the first id, {C2} for the second, and so on.")
         appendLine("  The library names are private labels the illustrator does not know: never write them, or any other")
         appendLine("  copyrighted character or brand name, in subject. Describe everything else in plain words.")
+        appendLine("  When 2 or more characters appear, describe them clearly as separate individuals side by side with distinct positions or actions so the illustrator never merges them.")
         appendLine("  Use \"\" if the request is empty or unintelligible.")
         appendLine()
         appendLine("Available characters (id: name):")

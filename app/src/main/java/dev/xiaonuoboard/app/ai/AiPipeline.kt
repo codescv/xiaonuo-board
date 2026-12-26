@@ -36,7 +36,10 @@ class AiPipeline(private val client: GeminiImageClient) {
         val w = CanvasSpec.WIDTH
         val h = CanvasSpec.HEIGHT
         progress?.step(1, strings.aiStep1GenerateLine)
-        val inputs = references + (photo?.let { listOf(InlineImage("image/jpeg", jpeg(it))) } ?: emptyList())
+        val labeledRefs = references.mapIndexed { idx, img ->
+            InlineImage(img.mimeType, img.bytes, img.label ?: "Reference image ${idx + 1} (Character ${idx + 1}):")
+        }
+        val inputs = labeledRefs + (photo?.let { listOf(InlineImage("image/jpeg", jpeg(it), "Photo reference:")) } ?: emptyList())
         val raw = client.generateImage(prompt, inputs)
         val rawBmp = BitmapFactory.decodeByteArray(raw.bytes, 0, raw.bytes.size)
             ?: throw GeminiException(strings.aiDecodeLineError)
@@ -53,9 +56,14 @@ class AiPipeline(private val client: GeminiImageClient) {
         if (colorize) {
             progress?.step(3, strings.aiStep3Colorize)
             try {
+                val colorInputs = if (labeledRefs.isEmpty()) {
+                    listOf(InlineImage("image/png", png(lineBmp)))
+                } else {
+                    listOf(InlineImage("image/png", png(lineBmp), "Line art to color:")) + labeledRefs
+                }
                 val colored = client.generateImage(
-                    PromptBuilder.colorize(references.size),
-                    listOf(InlineImage("image/png", png(lineBmp))) + references,
+                    PromptBuilder.colorize(labeledRefs.size),
+                    colorInputs,
                 )
                 val colBmp = BitmapFactory.decodeByteArray(colored.bytes, 0, colored.bytes.size)
                 if (colBmp != null) {

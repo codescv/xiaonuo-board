@@ -599,4 +599,43 @@ class GeminiImageClientTest {
         val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
         assertEquals("ping", body["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun multiCharacterPromptsEnforceSeparationAndNeverSayOneHugeCharacter() {
+        val multiEasy = PromptBuilder.scene("Two friends dancing.", referenceCount = 2, PromptBuilder.Difficulty.EASY)
+        assertTrue(!multiEasy.contains("ONE huge"))
+        assertTrue(multiEasy.contains("SEPARATE, DISTINCT"))
+        assertTrue(multiEasy.contains("NEVER merge"))
+        assertTrue(multiEasy.contains("20 to 36"))
+        assertTrue(multiEasy.contains("Character 1 ONLY from reference image 1"))
+
+        val noRefEasy = PromptBuilder.scene("A smiling sun.", referenceCount = 0, PromptBuilder.Difficulty.EASY)
+        assertTrue(!noRefEasy.contains("ONE huge"))
+
+        val colorMulti = PromptBuilder.colorize(2)
+        assertTrue(colorMulti.contains("NEVER swap or blend colors"))
+    }
+
+    @Test
+    fun buildRequestBodyInterleavesOptionalImageLabels() {
+        val labeled = listOf(
+            InlineImage("image/jpeg", png, label = "Reference image 1 (Character 1):"),
+            InlineImage("image/jpeg", png, label = "Reference image 2 (Character 2):"),
+        )
+        val body = Json.parseToJsonElement(client().buildRequestBody("draw both", labeled)).jsonObject
+        val parts = body["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray
+        assertEquals(5, parts.size)
+        assertEquals("Reference image 1 (Character 1):", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
+        assertEquals("image/jpeg", parts[1].jsonObject["inline_data"]!!.jsonObject["mime_type"]!!.jsonPrimitive.content)
+        assertEquals("Reference image 2 (Character 2):", parts[2].jsonObject["text"]!!.jsonPrimitive.content)
+        assertEquals("image/jpeg", parts[3].jsonObject["inline_data"]!!.jsonObject["mime_type"]!!.jsonPrimitive.content)
+        assertEquals("draw both", parts[4].jsonObject["text"]!!.jsonPrimitive.content)
+
+        val unlabeled = listOf(InlineImage("image/png", png))
+        val plainBody = Json.parseToJsonElement(client().buildRequestBody("draw one", unlabeled)).jsonObject
+        val plainParts = plainBody["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray
+        assertEquals(2, plainParts.size)
+        assertEquals("image/png", plainParts[0].jsonObject["inline_data"]!!.jsonObject["mime_type"]!!.jsonPrimitive.content)
+        assertEquals("draw one", plainParts[1].jsonObject["text"]!!.jsonPrimitive.content)
+    }
 }
