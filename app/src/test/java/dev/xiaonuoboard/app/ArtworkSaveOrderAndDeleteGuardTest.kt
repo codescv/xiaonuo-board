@@ -3,6 +3,7 @@ package dev.xiaonuoboard.app
 import dev.xiaonuoboard.app.data.ArtworkRepository
 import dev.xiaonuoboard.app.data.ArtworkSaveCoordinator
 import dev.xiaonuoboard.app.data.ColoringPage
+import dev.xiaonuoboard.app.data.PageRepository
 import dev.xiaonuoboard.app.data.PageSource
 import dev.xiaonuoboard.app.data.SaveTickGate
 import dev.xiaonuoboard.app.ui.JobTracker
@@ -34,13 +35,11 @@ class ArtworkSaveOrderAndDeleteGuardTest {
     private lateinit var repo: ArtworkRepository
 
     private val syntheticPage = ColoringPage(
-        id = "page_synthetic_1",
-        category = "animals",
+        id = "ai_synthetic_1",
         title = "Synthetic Page",
-        difficulty = "easy",
         linePath = "synthetic_line.png",
         refPath = null,
-        source = PageSource.BUILTIN,
+        source = PageSource.AI,
     )
 
     @Before
@@ -53,6 +52,29 @@ class ArtworkSaveOrderAndDeleteGuardTest {
     @After
     fun tearDown() {
         tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun deleteWhereRemovesMatchingWorksAndTheirFiles() {
+        val legacy = repo.create(syntheticPage.copy(id = "elsa_01"))
+        val kept = repo.create(syntheticPage.copy(id = "ai_1700000000000"))
+        val imported = repo.create(syntheticPage.copy(id = "imp_1700000000001"))
+        for (art in listOf(legacy, kept, imported)) {
+            repo.paintFile(art.id).writeBytes(byteArrayOf(1))
+            repo.thumbFile(art.id).writeBytes(byteArrayOf(2))
+        }
+
+        assertEquals(1, repo.deleteWhere { !PageRepository.isCustomPageId(it.pageId) })
+        assertNull(repo.get(legacy.id))
+        assertFalse(repo.paintFile(legacy.id).exists())
+        assertFalse(repo.thumbFile(legacy.id).exists())
+        assertNotNull(repo.get(kept.id))
+        assertNotNull(repo.get(imported.id))
+        assertTrue(repo.paintFile(kept.id).exists())
+        assertEquals(0, repo.deleteWhere { !PageRepository.isCustomPageId(it.pageId) })
+
+        val reloaded = ArtworkRepository(tempDir, clock = { clock.incrementAndGet() })
+        assertEquals(setOf(kept.id, imported.id), reloaded.works.value.map { it.id }.toSet())
     }
 
     @Test

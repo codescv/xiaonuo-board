@@ -16,7 +16,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -32,7 +31,6 @@ import dev.xiaonuoboard.app.i18n.LocalAppStrings
 import dev.xiaonuoboard.app.ui.CanvasScreen
 import dev.xiaonuoboard.app.ui.CharactersScreen
 import dev.xiaonuoboard.app.ui.Eink
-import dev.xiaonuoboard.app.ui.GalleryScreen
 import dev.xiaonuoboard.app.ui.GenerateDraft
 import dev.xiaonuoboard.app.ui.GenerateScreen
 import dev.xiaonuoboard.app.ui.HomeScreen
@@ -46,7 +44,6 @@ import java.util.Locale
 sealed interface Screen {
     data object Home : Screen
     data class Canvas(val pageId: String, val artworkId: String?, val fresh: Boolean = false) : Screen
-    data object Gallery : Screen
     /** Choose a saved AI picture, or make a new one. */
     data object PagePicker : Screen
     data object Generate : Screen
@@ -95,7 +92,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun XiaonuoApp(container: AppContainer) {
     var stack by remember { mutableStateOf(listOf<Screen>(Screen.Home)) }
-    var homeTab by rememberSaveable { mutableStateOf(0) }
     var gateTarget by remember { mutableStateOf<Screen?>(null) }
     val generateDraft = remember { GenerateDraft() }
     val settings by container.settings.settings.collectAsState()
@@ -152,12 +148,10 @@ fun XiaonuoApp(container: AppContainer) {
             when (screen) {
                 Screen.Home -> HomeScreen(
                     container = container,
-                    selectedTab = homeTab,
-                    onSelectTab = { homeTab = it },
-                    onOpenPage = { pageId -> push(Screen.Canvas(pageId, container.artworks.latestFor(pageId)?.id)) },
+                    onNewWork = { push(Screen.PagePicker) },
                     onOpenArtwork = { art -> push(Screen.Canvas(art.pageId, art.id)) },
                     onFreshCopy = { pageId -> push(Screen.Canvas(pageId, null, fresh = true)) },
-                    onOpenAi = { push(Screen.PagePicker) },
+                    onOpenCharacters = { push(Screen.Characters) },
                     onOpenSettings = { gateTarget = Screen.Settings },
                 )
                 is Screen.Canvas -> CanvasScreen(
@@ -165,13 +159,8 @@ fun XiaonuoApp(container: AppContainer) {
                     pageId = screen.pageId,
                     artworkId = screen.artworkId,
                     onArtworkCreated = { id -> replaceTop(screen.copy(artworkId = id, fresh = false)) },
+                    onChangePicture = { push(Screen.PagePicker) },
                     onBack = { pop() },
-                )
-                Screen.Gallery -> GalleryScreen(
-                    container = container,
-                    onBack = { pop() },
-                    onContinue = { art -> push(Screen.Canvas(art.pageId, art.id)) },
-                    onFreshCopy = { pageId -> push(Screen.Canvas(pageId, null, fresh = true)) },
                 )
                 Screen.PagePicker -> PagePickerScreen(
                     container = container,

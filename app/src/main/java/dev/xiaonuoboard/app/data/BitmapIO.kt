@@ -16,13 +16,9 @@ import java.io.InputStream
 /** Bitmap helpers bridging Android bitmaps ↔ engine IntArray/BooleanArray buffers. */
 object BitmapIO {
 
-    fun openPageStream(context: Context, page: ColoringPage, ref: Boolean): InputStream? {
+    fun openPageStream(page: ColoringPage, ref: Boolean): InputStream? {
         val path = (if (ref) page.refPath else page.linePath) ?: return null
-        return if (page.source == PageSource.BUILTIN) {
-            context.assets.open("${BuiltinManifest.ASSET_DIR}/$path")
-        } else {
-            File(path).takeIf { it.exists() }?.inputStream()
-        }
+        return File(path).takeIf { it.exists() }?.inputStream()
     }
 
     fun decode(stream: InputStream?, sample: Int = 1): Bitmap? = stream?.use {
@@ -32,8 +28,8 @@ object BitmapIO {
         })
     }
 
-    fun loadPageBitmap(context: Context, page: ColoringPage, ref: Boolean, sample: Int = 1): Bitmap? =
-        runCatching { decode(openPageStream(context, page, ref), sample) }.getOrNull()
+    fun loadPageBitmap(page: ColoringPage, ref: Boolean, sample: Int = 1): Bitmap? =
+        runCatching { decode(openPageStream(page, ref), sample) }.getOrNull()
 
     /** Scales/letterboxes any bitmap onto a white 1200×1600 canvas (keeps aspect ratio). */
     fun fitToCanvas(src: Bitmap, w: Int = CanvasSpec.WIDTH, h: Int = CanvasSpec.HEIGHT): Bitmap {

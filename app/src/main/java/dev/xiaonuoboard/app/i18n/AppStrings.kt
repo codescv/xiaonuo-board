@@ -31,21 +31,11 @@ interface AppStrings {
 
     // Home screen
     val homeSubtitle: String
-    val homeAiWorkshop: String
     val homeUpdateBadge: String
     val pagerPrev: String
     val pagerNext: String
     val pagerInfoTemplate: String // %1$d current, %2$d pages, %3$d total
-    val badgeColored: String
     val badgeCompleted: String
-    val difficultyEasy: String
-    val difficultyStandard: String
-    val difficultyAi: String
-    val difficultyImported: String
-    val homeNewAiTitle: String
-    val homeNewAiSubtitle: String
-    val homeNoWorks: String
-    val tabTitles: Map<String, String>
 
     // Parent Gate Dialog
     val parentGateTitle: String
@@ -57,22 +47,16 @@ interface AppStrings {
     val canvasLoadError: String
     val canvasLoading: String
     val canvasCelebration: String
-    val canvasEyedropperBlackLine: String
-    val canvasEyedropperPickedTemplate: String // %s = hex
     val canvasNothingToUndo: String
     val canvasExportingPng: String
     val canvasExportSuccessTemplate: String // %s = location
     val exportFailedTemplate: String // %s = error
     val canvasConfirmReset: String
-    val canvasRefExpandedTitle: String
-    val canvasStylusOnlyOn: String
-    val canvasStylusOnlyOff: String
     val brushThin: String
     val brushMedium: String
     val brushThick: String
 
     // Gallery screen
-    val galleryTitleTemplate: String // %d = count
     val galleryDatePattern: String
     val galleryInProgressTemplate: String // %d = percent
     val galleryStatusExported: String
@@ -86,37 +70,10 @@ interface AppStrings {
     val galleryConfirmDelete: String
 
     // AI Workshop screen
-    val aiTabCombo: String
-    val aiTabFree: String
-    val aiTabPhoto: String
-    val aiPhotoReadError: String
     val aiNeedApiKey: String
-    val aiTitleAlphabetTemplate: String // %s = Aa
-    val aiTitleComboTemplate: String // %1$s = character, %2$s = scene
-    val aiTitleFreeTemplate: String // %s = snippet
-    val aiTitlePhoto: String
-    val aiNeedFreeText: String
-    val aiNeedPhoto: String
-    val aiPreparing: String
-    val aiQcPassedPrefix: String
-    val aiQcWarningPrefix: String
     val aiGenerateFailedTemplate: String // %s = error
-    val aiSavedToLibrary: String
     val aiSaveFailedTemplate: String // %s = error
-    val aiHeaderTitle: String
-    val aiModelLabelTemplate: String // %s = model
-    val aiComboCharacterScene: String
-    val aiComboAlphabet: String
-    val aiStepCharacter: String
-    val aiStepScene: String
-    val aiPickLetterPromptTemplate: String // %s = localized object word
-    val aiFreePlaceholder: String
-    val aiPickPhoto: String
-    val aiChangePhoto: String
-    val aiPhotoHint: String
-    val aiStepDifficulty: String
     val aiGenerating: String
-    val aiGenerateButton: String
     val aiPreviewLineArt: String
     val aiPreviewRef: String
     val aiSaving: String
@@ -125,9 +82,11 @@ interface AppStrings {
     val aiNoRef: String
     val promptDifficultyEasy: String
     val promptDifficultyStandard: String
-    val promptCharacters: Map<String, String>
-    val promptScenes: Map<String, String>
-    val alphabetObjects: List<String>
+
+    val homeCharacters: String
+    val homeNewWorkTitle: String
+    val homeNewWorkSubtitle: String
+    val homeWorksTitleTemplate: String // %d = count
 
     // Reference characters, picture picker, generate screen & voice
     val charsTitleTemplate: String // %d = count
@@ -287,7 +246,6 @@ interface AppStrings {
     val feedbackChooserTitle: String
     val feedbackNoEmailApp: String
     val feedbackImageAttachFailed: String
-    val feedbackLogAttachFailed: String
     val feedbackDefaultSummary: String
     val feedbackImageOnlySummary: String
 
@@ -369,38 +327,19 @@ interface AppStrings {
     val cdResetCanvas: String
     val cdStylusOnly: String
     val cdFingerAndStylus: String
-    val cdGhostUnderlay: String
-    val cdExpandRef: String
-    val cdCollapseRef: String
     val cdCollapseMoreColors: String
     val cdExpandMoreColors: String
     val cdShowRef: String
     val cdRefImage: String
-    val cdAiMagic: String
     val cdParentLock: String
     val cdParentSettings: String
     val cdNewVersion: String
-    val cdSnowflake: String
-    val cdDog: String
-    val cdPig: String
-    val cdBunFace: String
-    val cdLetters: String
     val cdMyWorks: String
     val cdStar: String
     val cdPrevPage: String
     val cdNextPage: String
     val cdNewColoringPage: String
     val cdBackspace: String
-
-    fun tabTitle(id: String): String = tabTitles[id] ?: id
-
-    fun difficultyLabel(d: String): String = when (d) {
-        "easy" -> difficultyEasy
-        "standard" -> difficultyStandard
-        "ai" -> difficultyAi
-        "imported" -> difficultyImported
-        else -> d
-    }
 
     fun brushSizeLabel(size: BrushSize): String = when (size) {
         BrushSize.THIN -> brushThin
@@ -426,28 +365,18 @@ interface AppStrings {
         PromptBuilder.Difficulty.STANDARD -> promptDifficultyStandard
     }
 
-    fun promptCharacterLabel(id: String): String = promptCharacters[id] ?: id
-    fun promptSceneLabel(id: String): String = promptScenes[id] ?: id
-    fun alphabetObject(index: Int): String = alphabetObjects.getOrElse(index) { "" }
     fun crayonName(id: String): String = crayons[id] ?: id
 
     fun pagerInfo(current: Int, pageCount: Int, total: Int): String =
         String.format(language.toLocale(), pagerInfoTemplate, current, pageCount, total)
 
     fun parentGatePrompt(question: String): String = String.format(language.toLocale(), parentGatePromptTemplate, question)
-    fun canvasEyedropperPicked(hex: String): String = String.format(language.toLocale(), canvasEyedropperPickedTemplate, hex)
     fun canvasExportSuccess(where: String): String = String.format(language.toLocale(), canvasExportSuccessTemplate, where)
     fun exportFailed(msg: String?): String = String.format(language.toLocale(), exportFailedTemplate, msg.orEmpty())
-    fun galleryTitle(count: Int): String = String.format(language.toLocale(), galleryTitleTemplate, count)
     fun galleryInProgress(pct: Int): String = String.format(language.toLocale(), galleryInProgressTemplate, pct)
     fun galleryExported(where: String): String = String.format(language.toLocale(), galleryExportedTemplate, where)
-    fun aiTitleAlphabet(letter: Char): String = String.format(language.toLocale(), aiTitleAlphabetTemplate, "$letter${letter.lowercaseChar()}")
-    fun aiTitleCombo(character: String, scene: String): String = String.format(language.toLocale(), aiTitleComboTemplate, character, scene)
-    fun aiTitleFree(snippet: String): String = String.format(language.toLocale(), aiTitleFreeTemplate, snippet)
     fun aiGenerateFailed(msg: String?): String = String.format(language.toLocale(), aiGenerateFailedTemplate, msg.orEmpty())
     fun aiSaveFailed(msg: String?): String = String.format(language.toLocale(), aiSaveFailedTemplate, msg.orEmpty())
-    fun aiModelLabel(model: String): String = String.format(language.toLocale(), aiModelLabelTemplate, model)
-    fun aiPickLetterPrompt(obj: String): String = String.format(language.toLocale(), aiPickLetterPromptTemplate, obj)
     fun aiLineQcNote(regions: Int): String = String.format(language.toLocale(), aiLineQcNoteTemplate, regions)
     fun aiRefFailedSuffix(msg: String?): String = String.format(language.toLocale(), aiRefFailedSuffixTemplate, msg.orEmpty())
     fun aiImportNote(regions: Int): String = String.format(language.toLocale(), aiImportNoteTemplate, regions)
@@ -490,6 +419,7 @@ interface AppStrings {
         String.format(language.toLocale(), updateApkDowngradeTemplate, archiveCode, installedCode)
     fun updateFoundNoAsset(tag: String): String = String.format(language.toLocale(), updateFoundNoAssetTemplate, tag)
 
+    fun homeWorksTitle(count: Int): String = String.format(language.toLocale(), homeWorksTitleTemplate, count)
     fun charsTitle(count: Int): String = String.format(language.toLocale(), charsTitleTemplate, count)
     fun charsImportFailed(msg: String?): String = String.format(language.toLocale(), charsImportFailedTemplate, msg.orEmpty())
     fun charsImported(count: Int): String = String.format(language.toLocale(), charsImportedTemplate, count)
@@ -542,29 +472,11 @@ override val language = ResolvedLanguage.ZH
     override val hide = "隐藏"
 
     override val homeSubtitle = "选一张喜欢的画开始涂色吧"
-    override val homeAiWorkshop = "AI 画坊"
     override val homeUpdateBadge = "新版"
     override val pagerPrev = "上一页"
     override val pagerNext = "下一页"
     override val pagerInfoTemplate = "第 %1\$d / %2\$d 页 · 共 %3\$d 张"
-    override val badgeColored = "已涂"
     override val badgeCompleted = "已完成"
-    override val difficultyEasy = "幼儿简单"
-    override val difficultyStandard = "进阶场景"
-    override val difficultyAi = "AI 生成"
-    override val difficultyImported = "本地导入"
-    override val homeNewAiTitle = "生成新涂色页"
-    override val homeNewAiSubtitle = "进入魔法画坊（家长锁）"
-    override val homeNoWorks = "还没有作品，去选一张画开始涂色吧！"
-    override val tabTitles = mapOf(
-        "elsa" to "艾莎",
-        "bluey" to "布鲁伊",
-        "peppa" to "小猪佩奇",
-        "anpanman" to "面包超人",
-        "alphabet" to "字母",
-        "ai" to "AI 魔法",
-        "works" to "我的作品",
-    )
 
     override val parentGateTitle = "家长验证"
     override val parentGatePromptTemplate = "请回答：%s"
@@ -574,21 +486,15 @@ override val language = ResolvedLanguage.ZH
     override val canvasLoadError = "这张画打不开了 😢"
     override val canvasLoading = "正在准备画纸…"
     override val canvasCelebration = "🎉 太棒啦！这幅画快涂完啦！"
-    override val canvasEyedropperBlackLine = "那是黑线哦，点一下色块吸色吧"
-    override val canvasEyedropperPickedTemplate = "已吸取参考色 %s"
     override val canvasNothingToUndo = "没有可以撤销的步骤啦"
     override val canvasExportingPng = "正在导出高清 PNG…"
     override val canvasExportSuccessTemplate = "✓ 已保存到相册 %s"
     override val exportFailedTemplate = "导出失败：%s"
     override val canvasConfirmReset = "确认清空?"
-    override val canvasRefExpandedTitle = "参考图 · 点任意位置吸色"
-    override val canvasStylusOnlyOn = "仅笔作画(防误触)：手指只能缩放和拖动"
-    override val canvasStylusOnlyOff = "手笔皆可涂色"
     override val brushThin = "细"
     override val brushMedium = "中"
     override val brushThick = "粗"
 
-    override val galleryTitleTemplate = "我的作品画廊（%d 幅）"
     override val galleryDatePattern = "MM-dd HH:mm"
     override val galleryInProgressTemplate = "涂色中 %d%%"
     override val galleryStatusExported = " · 已导出相册"
@@ -601,37 +507,10 @@ override val language = ResolvedLanguage.ZH
     override val galleryExportedTemplate = "已导出：%s"
     override val galleryConfirmDelete = "确认删除?"
 
-    override val aiTabCombo = "🧩 快捷组合"
-    override val aiTabFree = "⌨️ 自由输入"
-    override val aiTabPhoto = "📷 照片转线稿"
-    override val aiPhotoReadError = "无法读取这张照片"
     override val aiNeedApiKey = "请先在 ⚙️ 家长设置 中填写 Gemini API Key"
-    override val aiTitleAlphabetTemplate = "AI · 字母 %s"
-    override val aiTitleComboTemplate = "AI · %1\$s%2\$s"
-    override val aiTitleFreeTemplate = "AI · %s"
-    override val aiTitlePhoto = "AI · 照片线稿"
-    override val aiNeedFreeText = "请先输入想画的内容"
-    override val aiNeedPhoto = "请先选择一张照片"
-    override val aiPreparing = "准备中…"
-    override val aiQcPassedPrefix = "✓ 已通过封闭连通域质检 · "
-    override val aiQcWarningPrefix = "⚠️ 质检提示：区域数量偏离预期 · "
     override val aiGenerateFailedTemplate = "生成失败：%s"
-    override val aiSavedToLibrary = "✓ 已保存到「AI 魔法」离线图库"
     override val aiSaveFailedTemplate = "保存失败：%s"
-    override val aiHeaderTitle = "✨ AI 魔法画坊（家长模式）"
-    override val aiModelLabelTemplate = "模型：%s"
-    override val aiComboCharacterScene = "角色 × 场景"
-    override val aiComboAlphabet = "🔤 字母 A–Z"
-    override val aiStepCharacter = "1. 主角"
-    override val aiStepScene = "2. 场景"
-    override val aiPickLetterPromptTemplate = "选一个字母（含可爱主题物：%s）"
-    override val aiFreePlaceholder = "例如：小兔子在月亮上荡秋千"
-    override val aiPickPhoto = "📷 选择照片"
-    override val aiChangePhoto = "📷 换一张"
-    override val aiPhotoHint = "孩子 / 宠物 / 玩具照片都可以"
-    override val aiStepDifficulty = "3. 线条难度："
     override val aiGenerating = "⏳ 生成中…"
-    override val aiGenerateButton = "🪄 生成双图（线稿 + 参考图）"
     override val aiPreviewLineArt = "涂色前 · 1-bit 线稿"
     override val aiPreviewRef = "涂色后 · 参考彩图"
     override val aiSaving = "⏳ 保存中…"
@@ -640,28 +519,11 @@ override val language = ResolvedLanguage.ZH
     override val aiNoRef = "（无参考图）"
     override val promptDifficultyEasy = "幼儿大色块"
     override val promptDifficultyStandard = "进阶细线"
-    override val promptCharacters = mapOf(
-        "winter_princess" to "冰雪公主",
-        "puppy" to "小狗狗",
-        "piglet" to "小猪猪",
-        "bread_hero" to "面包小英雄",
-        "dinosaur" to "小恐龙",
-        "kitten" to "小猫咪",
-    )
-    override val promptScenes = mapOf(
-        "snowman" to "雪地堆雪人",
-        "sandcastle" to "海边建城堡",
-        "birthday_cake" to "生日大蛋糕",
-        "hot_air_balloon" to "彩虹热气球",
-        "space_rocket" to "太空火箭",
-        "garden_picnic" to "花园野餐",
-    )
-    override val alphabetObjects = listOf(
-        "苹果", "小熊", "小猫", "小狗", "彩蛋", "小鱼", "葡萄", "房子", "冰淇淋", "水母", "风筝", "狮子",
-        "月亮", "鸟窝", "章鱼", "企鹅", "皇冠", "彩虹", "太阳", "大树", "雨伞", "火山", "鲸鱼", "木琴",
-        "悠悠球", "斑马",
-    )
 
+    override val homeCharacters = "参考图管理"
+    override val homeNewWorkTitle = "新建作品"
+    override val homeNewWorkSubtitle = "选一张图片，或者让 AI 画一张"
+    override val homeWorksTitleTemplate = "我的作品（%d）"
     override val charsTitleTemplate = "参考人物（%d）"
     override val charsAdd = "添加人物"
     override val charsEmpty = "还没有参考人物。点「添加人物」，选一张图片并起个名字。"
@@ -816,7 +678,6 @@ override val language = ResolvedLanguage.ZH
     override val feedbackChooserTitle = "选择邮件应用"
     override val feedbackNoEmailApp = "未找到可用的邮件应用"
     override val feedbackImageAttachFailed = "无法读取或附加所选图片"
-    override val feedbackLogAttachFailed = "无法生成诊断日志附件"
     override val feedbackDefaultSummary = "问题反馈"
     override val feedbackImageOnlySummary = "图片反馈"
 
@@ -911,22 +772,13 @@ override val language = ResolvedLanguage.ZH
     override val cdResetCanvas = "重置画布"
     override val cdStylusOnly = "仅笔作画"
     override val cdFingerAndStylus = "手笔皆可"
-    override val cdGhostUnderlay = "参考底稿"
-    override val cdExpandRef = "放大参考图"
-    override val cdCollapseRef = "收起参考图"
     override val cdCollapseMoreColors = "收起更多颜色"
     override val cdExpandMoreColors = "展开更多颜色"
     override val cdShowRef = "显示参考图"
     override val cdRefImage = "参考涂色图"
-    override val cdAiMagic = "AI 魔法"
     override val cdParentLock = "家长锁"
     override val cdParentSettings = "家长设置"
     override val cdNewVersion = "新版本"
-    override val cdSnowflake = "雪花"
-    override val cdDog = "小狗"
-    override val cdPig = "小猪"
-    override val cdBunFace = "面包脸"
-    override val cdLetters = "字母"
     override val cdMyWorks = "我的作品"
     override val cdStar = "星星"
     override val cdPrevPage = "上一页"
@@ -951,29 +803,11 @@ override val language = ResolvedLanguage.EN
     override val hide = "Hide"
 
     override val homeSubtitle = "Pick a favorite picture to start coloring"
-    override val homeAiWorkshop = "AI Studio"
     override val homeUpdateBadge = "Update"
     override val pagerPrev = "Prev"
     override val pagerNext = "Next"
     override val pagerInfoTemplate = "Page %1\$d / %2\$d · %3\$d total"
-    override val badgeColored = "Colored"
     override val badgeCompleted = "Done"
-    override val difficultyEasy = "Easy"
-    override val difficultyStandard = "Standard"
-    override val difficultyAi = "AI Generated"
-    override val difficultyImported = "Imported"
-    override val homeNewAiTitle = "New Coloring Page"
-    override val homeNewAiSubtitle = "Open AI Studio (Parent Lock)"
-    override val homeNoWorks = "No artworks yet. Pick a picture and start coloring!"
-    override val tabTitles = mapOf(
-        "elsa" to "Elsa",
-        "bluey" to "Bluey",
-        "peppa" to "Peppa Pig",
-        "anpanman" to "Anpanman",
-        "alphabet" to "ABC",
-        "ai" to "AI Magic",
-        "works" to "My Works",
-    )
 
     override val parentGateTitle = "Parent Verification"
     override val parentGatePromptTemplate = "Answer: %s"
@@ -983,21 +817,15 @@ override val language = ResolvedLanguage.EN
     override val canvasLoadError = "Could not open this page 😢"
     override val canvasLoading = "Preparing paper…"
     override val canvasCelebration = "🎉 Awesome! Almost finished!"
-    override val canvasEyedropperBlackLine = "That's a black outline — tap a colored area to pick a color"
-    override val canvasEyedropperPickedTemplate = "Picked color %s"
     override val canvasNothingToUndo = "Nothing to undo"
     override val canvasExportingPng = "Exporting HD PNG…"
     override val canvasExportSuccessTemplate = "✓ Saved to Gallery %s"
     override val exportFailedTemplate = "Export failed: %s"
     override val canvasConfirmReset = "Clear all?"
-    override val canvasRefExpandedTitle = "Reference · Tap anywhere to pick color"
-    override val canvasStylusOnlyOn = "Stylus only (palm rejection): fingers zoom & pan only"
-    override val canvasStylusOnlyOff = "Finger & stylus coloring enabled"
     override val brushThin = "Thin"
     override val brushMedium = "Medium"
     override val brushThick = "Thick"
 
-    override val galleryTitleTemplate = "My Artwork Gallery (%d)"
     override val galleryDatePattern = "MMM d HH:mm"
     override val galleryInProgressTemplate = "Coloring %d%%"
     override val galleryStatusExported = " · Exported"
@@ -1010,37 +838,10 @@ override val language = ResolvedLanguage.EN
     override val galleryExportedTemplate = "Exported: %s"
     override val galleryConfirmDelete = "Confirm?"
 
-    override val aiTabCombo = "🧩 Quick Combo"
-    override val aiTabFree = "⌨️ Free Prompt"
-    override val aiTabPhoto = "📷 Photo to Line"
-    override val aiPhotoReadError = "Unable to read this photo"
     override val aiNeedApiKey = "Please set your Gemini API Key in ⚙️ Parent Settings first"
-    override val aiTitleAlphabetTemplate = "AI · Letter %s"
-    override val aiTitleComboTemplate = "AI · %1\$s · %2\$s"
-    override val aiTitleFreeTemplate = "AI · %s"
-    override val aiTitlePhoto = "AI · Photo Line Art"
-    override val aiNeedFreeText = "Please enter what you want to draw"
-    override val aiNeedPhoto = "Please choose a photo first"
-    override val aiPreparing = "Preparing…"
-    override val aiQcPassedPrefix = "✓ Closed-region QC passed · "
-    override val aiQcWarningPrefix = "⚠️ QC warning: unexpected region count · "
     override val aiGenerateFailedTemplate = "Generation failed: %s"
-    override val aiSavedToLibrary = "✓ Saved to offline AI Magic library"
     override val aiSaveFailedTemplate = "Save failed: %s"
-    override val aiHeaderTitle = "✨ AI Magic Studio (Parent)"
-    override val aiModelLabelTemplate = "Model: %s"
-    override val aiComboCharacterScene = "Character × Scene"
-    override val aiComboAlphabet = "🔤 Letters A–Z"
-    override val aiStepCharacter = "1. Character"
-    override val aiStepScene = "2. Scene"
-    override val aiPickLetterPromptTemplate = "Pick a letter (with cute object: %s)"
-    override val aiFreePlaceholder = "e.g., A little bunny swinging on the moon"
-    override val aiPickPhoto = "📷 Pick Photo"
-    override val aiChangePhoto = "📷 Change"
-    override val aiPhotoHint = "Kids, pets, or toy photos work great"
-    override val aiStepDifficulty = "3. Line Detail:"
     override val aiGenerating = "⏳ Generating…"
-    override val aiGenerateButton = "🪄 Generate Pair (Line Art + Reference)"
     override val aiPreviewLineArt = "Before · 1-bit Line Art"
     override val aiPreviewRef = "After · Colored Reference"
     override val aiSaving = "⏳ Saving…"
@@ -1049,28 +850,11 @@ override val language = ResolvedLanguage.EN
     override val aiNoRef = "(No reference)"
     override val promptDifficultyEasy = "Large Regions"
     override val promptDifficultyStandard = "Detailed Lines"
-    override val promptCharacters = mapOf(
-        "winter_princess" to "Winter Princess",
-        "puppy" to "Happy Puppy",
-        "piglet" to "Cute Piglet",
-        "bread_hero" to "Bread Hero",
-        "dinosaur" to "Baby Dino",
-        "kitten" to "Little Kitten",
-    )
-    override val promptScenes = mapOf(
-        "snowman" to "Building a Snowman",
-        "sandcastle" to "Beach Sandcastle",
-        "birthday_cake" to "Birthday Cake",
-        "hot_air_balloon" to "Rainbow Balloon",
-        "space_rocket" to "Space Rocket",
-        "garden_picnic" to "Garden Picnic",
-    )
-    override val alphabetObjects = listOf(
-        "Apple", "Bear", "Cat", "Dog", "Egg", "Fish", "Grapes", "House", "Ice cream", "Jellyfish", "Kite", "Lion",
-        "Moon", "Nest", "Octopus", "Penguin", "Queen crown", "Rainbow", "Sun", "Tree", "Umbrella", "Volcano",
-        "Whale", "Xylophone", "Yo-yo", "Zebra",
-    )
 
+    override val homeCharacters = "Characters"
+    override val homeNewWorkTitle = "New Artwork"
+    override val homeNewWorkSubtitle = "Pick a picture or let AI draw one"
+    override val homeWorksTitleTemplate = "My Artworks (%d)"
     override val charsTitleTemplate = "Characters (%d)"
     override val charsAdd = "Add Character"
     override val charsEmpty = "No characters yet. Tap Add Character, pick a picture and give it a name."
@@ -1225,7 +1009,6 @@ override val language = ResolvedLanguage.EN
     override val feedbackChooserTitle = "Choose email app"
     override val feedbackNoEmailApp = "No email app found on this device"
     override val feedbackImageAttachFailed = "Unable to read or attach the selected image"
-    override val feedbackLogAttachFailed = "Unable to prepare diagnostic log attachment"
     override val feedbackDefaultSummary = "Feedback"
     override val feedbackImageOnlySummary = "Screenshot feedback"
 
@@ -1320,22 +1103,13 @@ override val language = ResolvedLanguage.EN
     override val cdResetCanvas = "Reset canvas"
     override val cdStylusOnly = "Stylus only"
     override val cdFingerAndStylus = "Finger and stylus"
-    override val cdGhostUnderlay = "Reference underlay"
-    override val cdExpandRef = "Expand reference"
-    override val cdCollapseRef = "Collapse reference"
     override val cdCollapseMoreColors = "Hide more colors"
     override val cdExpandMoreColors = "Show more colors"
     override val cdShowRef = "Show reference"
     override val cdRefImage = "Reference coloring image"
-    override val cdAiMagic = "AI Magic"
     override val cdParentLock = "Parent lock"
     override val cdParentSettings = "Parent settings"
     override val cdNewVersion = "New version"
-    override val cdSnowflake = "Snowflake"
-    override val cdDog = "Puppy"
-    override val cdPig = "Piggy"
-    override val cdBunFace = "Bun Hero"
-    override val cdLetters = "Letters"
     override val cdMyWorks = "My Works"
     override val cdStar = "Star"
     override val cdPrevPage = "Previous page"
@@ -1360,29 +1134,11 @@ override val language = ResolvedLanguage.JA
     override val hide = "隠す"
 
     override val homeSubtitle = "すきなぬりえをえらんであそぼう"
-    override val homeAiWorkshop = "AI アトリエ"
     override val homeUpdateBadge = "更新"
     override val pagerPrev = "まえへ"
     override val pagerNext = "つぎへ"
     override val pagerInfoTemplate = "%1\$d / %2\$d ページ · 全 %3\$d 枚"
-    override val badgeColored = "ぬり済"
     override val badgeCompleted = "かんせい"
-    override val difficultyEasy = "かんたん"
-    override val difficultyStandard = "チャレンジ"
-    override val difficultyAi = "AI 生成"
-    override val difficultyImported = "インポート"
-    override val homeNewAiTitle = "新しいぬりえを作る"
-    override val homeNewAiSubtitle = "AI アトリエへ（保護者ロック）"
-    override val homeNoWorks = "まだ作品がありません。すきな絵をえらんでぬってみよう！"
-    override val tabTitles = mapOf(
-        "elsa" to "エルサ",
-        "bluey" to "ブルーイ",
-        "peppa" to "ペッパピッグ",
-        "anpanman" to "アンパンマン",
-        "alphabet" to "アルファベット",
-        "ai" to "AIマジック",
-        "works" to "作品",
-    )
 
     override val parentGateTitle = "保護者確認"
     override val parentGatePromptTemplate = "こたえてね：%s"
@@ -1392,21 +1148,15 @@ override val language = ResolvedLanguage.JA
     override val canvasLoadError = "この絵を開けませんでした 😢"
     override val canvasLoading = "画用紙をじゅんび中…"
     override val canvasCelebration = "🎉 すごい！もうすぐかんせいだよ！"
-    override val canvasEyedropperBlackLine = "そこは黒い線だよ。色のついたところをタップしてね"
-    override val canvasEyedropperPickedTemplate = "色をとりました %s"
     override val canvasNothingToUndo = "もどせる操作がありません"
     override val canvasExportingPng = "高画質 PNG を書き出し中…"
     override val canvasExportSuccessTemplate = "✓ ギャラリーに保存しました %s"
     override val exportFailedTemplate = "書き出し失敗：%s"
     override val canvasConfirmReset = "全部けす？"
-    override val canvasRefExpandedTitle = "見本 · タップした場所の色をとれます"
-    override val canvasStylusOnlyOn = "ペン専用（誤タッチ防止）：指は拡大・移動のみ"
-    override val canvasStylusOnlyOff = "指とペンの両方でぬれます"
     override val brushThin = "細"
     override val brushMedium = "中"
     override val brushThick = "太"
 
-    override val galleryTitleTemplate = "作品ギャラリー（%d 枚）"
     override val galleryDatePattern = "MM/dd HH:mm"
     override val galleryInProgressTemplate = "ぬり中 %d%%"
     override val galleryStatusExported = " · 書き出し済"
@@ -1419,37 +1169,10 @@ override val language = ResolvedLanguage.JA
     override val galleryExportedTemplate = "書き出し完了：%s"
     override val galleryConfirmDelete = "削除する？"
 
-    override val aiTabCombo = "🧩 かんたん組合せ"
-    override val aiTabFree = "⌨️ 自由入力"
-    override val aiTabPhoto = "📷 写真から線画"
-    override val aiPhotoReadError = "この写真を読み込めませんでした"
     override val aiNeedApiKey = "先に ⚙️ 保護者設定 で Gemini API Key を設定してください"
-    override val aiTitleAlphabetTemplate = "AI · 文字 %s"
-    override val aiTitleComboTemplate = "AI · %1\$s・%2\$s"
-    override val aiTitleFreeTemplate = "AI · %s"
-    override val aiTitlePhoto = "AI · 写真の線画"
-    override val aiNeedFreeText = "描きたい内容を入力してください"
-    override val aiNeedPhoto = "先に写真を選択してください"
-    override val aiPreparing = "準備中…"
-    override val aiQcPassedPrefix = "✓ 閉領域チェック合格 · "
-    override val aiQcWarningPrefix = "⚠️ 品質注意：領域数が想定外です · "
     override val aiGenerateFailedTemplate = "生成に失敗しました：%s"
-    override val aiSavedToLibrary = "✓ 「AIマジック」ライブラリに保存しました"
     override val aiSaveFailedTemplate = "保存に失敗しました：%s"
-    override val aiHeaderTitle = "✨ AI 魔法アトリエ（保護者モード）"
-    override val aiModelLabelTemplate = "モデル：%s"
-    override val aiComboCharacterScene = "キャラ × シーン"
-    override val aiComboAlphabet = "🔤 アルファベット A–Z"
-    override val aiStepCharacter = "1. 主役"
-    override val aiStepScene = "2. シーン"
-    override val aiPickLetterPromptTemplate = "文字をえらぶ（モチーフ：%s）"
-    override val aiFreePlaceholder = "例：月の上でブランコに乗るうさぎ"
-    override val aiPickPhoto = "📷 写真を選ぶ"
-    override val aiChangePhoto = "📷 変更する"
-    override val aiPhotoHint = "子ども・ペット・おもちゃの写真が使えます"
-    override val aiStepDifficulty = "3. 線の細かさ："
     override val aiGenerating = "⏳ 生成中…"
-    override val aiGenerateButton = "🪄 線画＋見本カラーを生成"
     override val aiPreviewLineArt = "ぬる前 · 1-bit 線画"
     override val aiPreviewRef = "ぬった後 · カラー見本"
     override val aiSaving = "⏳ 保存中…"
@@ -1458,28 +1181,11 @@ override val language = ResolvedLanguage.JA
     override val aiNoRef = "（見本なし）"
     override val promptDifficultyEasy = "大きめパーツ"
     override val promptDifficultyStandard = "こまかめ線画"
-    override val promptCharacters = mapOf(
-        "winter_princess" to "氷のプリンセス",
-        "puppy" to "こいぬ",
-        "piglet" to "こぶた",
-        "bread_hero" to "パンのヒーロー",
-        "dinosaur" to "ちび恐竜",
-        "kitten" to "こねこ",
-    )
-    override val promptScenes = mapOf(
-        "snowman" to "雪だるま作り",
-        "sandcastle" to "砂のおしろ",
-        "birthday_cake" to "お誕生日ケーキ",
-        "hot_air_balloon" to "虹の気球",
-        "space_rocket" to "宇宙ロケット",
-        "garden_picnic" to "お花畑ピクニック",
-    )
-    override val alphabetObjects = listOf(
-        "りんご", "くま", "ねこ", "いぬ", "たまご", "さかな", "ぶどう", "いえ", "アイスクリーム", "くらげ", "カイト", "ライオン",
-        "つき", "とりのす", "タコ", "ペンギン", "おうかん", "にじ", "たいよう", "き", "かさ", "かざん", "くじら", "もっきん",
-        "ヨーヨー", "しまうま",
-    )
 
+    override val homeCharacters = "キャラクター"
+    override val homeNewWorkTitle = "新しい作品"
+    override val homeNewWorkSubtitle = "絵をえらぶか AI に描いてもらう"
+    override val homeWorksTitleTemplate = "わたしの作品（%d）"
     override val charsTitleTemplate = "キャラクター（%d）"
     override val charsAdd = "キャラクターを追加"
     override val charsEmpty = "キャラクターはまだありません。「キャラクターを追加」で画像を選び、名前を付けてください。"
@@ -1634,7 +1340,6 @@ override val language = ResolvedLanguage.JA
     override val feedbackChooserTitle = "メールアプリを選択"
     override val feedbackNoEmailApp = "この端末にメールアプリが見つかりません"
     override val feedbackImageAttachFailed = "選択した画像を読み込めませんでした"
-    override val feedbackLogAttachFailed = "診断ログの添付ファイルを作成できませんでした"
     override val feedbackDefaultSummary = "フィードバック"
     override val feedbackImageOnlySummary = "画像フィードバック"
 
@@ -1729,22 +1434,13 @@ override val language = ResolvedLanguage.JA
     override val cdResetCanvas = "キャンバスをリセット"
     override val cdStylusOnly = "ペン専用"
     override val cdFingerAndStylus = "指とペン両用"
-    override val cdGhostUnderlay = "下絵ガイド"
-    override val cdExpandRef = "見本を拡大"
-    override val cdCollapseRef = "見本を折りたたむ"
     override val cdCollapseMoreColors = "カラーパレットを閉じる"
     override val cdExpandMoreColors = "もっと色を見る"
     override val cdShowRef = "見本を表示"
     override val cdRefImage = "カラー見本画像"
-    override val cdAiMagic = "AIマジック"
     override val cdParentLock = "保護者ロック"
     override val cdParentSettings = "保護者設定"
     override val cdNewVersion = "新バージョン"
-    override val cdSnowflake = "雪の結晶"
-    override val cdDog = "こいぬ"
-    override val cdPig = "こぶた"
-    override val cdBunFace = "パンの顔"
-    override val cdLetters = "アルファベット"
     override val cdMyWorks = "作品"
     override val cdStar = "ほし"
     override val cdPrevPage = "前のページ"

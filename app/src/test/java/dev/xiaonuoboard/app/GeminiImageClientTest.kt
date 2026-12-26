@@ -238,12 +238,10 @@ class GeminiImageClientTest {
 
     @Test
     fun promptsDemandClosedPureBlackLines() {
-        val p = PromptBuilder.combo(PromptBuilder.CHARACTERS[0], PromptBuilder.SCENES[0], PromptBuilder.Difficulty.EASY)
+        val p = PromptBuilder.scene("A smiling sun.", referenceCount = 0, PromptBuilder.Difficulty.EASY)
         assertTrue(p.contains("closed contour"))
         assertTrue(p.contains("NO gray"))
-        val a = PromptBuilder.alphabet('q', "queen's crown")
-        assertTrue(a.contains("'Q'") && a.contains("'q'"))
-        assertEquals(26, PromptBuilder.ALPHABET_OBJECTS.size)
+        assertTrue(p.contains("12 to 24"))
     }
 
     @Test

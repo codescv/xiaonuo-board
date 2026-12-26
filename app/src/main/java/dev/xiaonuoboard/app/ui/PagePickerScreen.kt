@@ -31,7 +31,7 @@ import dev.xiaonuoboard.app.data.ColoringPage
 import dev.xiaonuoboard.app.i18n.LocalAppStrings
 
 private const val PICK_COLUMNS = 3
-private const val PICK_ROWS = 2
+private const val PICK_ROWS = 3
 
 /**
  * Choose the picture to color: every saved AI picture (filterable by reference character), with

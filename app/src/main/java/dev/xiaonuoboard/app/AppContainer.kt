@@ -9,6 +9,7 @@ import dev.xiaonuoboard.app.data.CharacterRepository
 import dev.xiaonuoboard.app.data.PageRepository
 import dev.xiaonuoboard.app.data.SettingsStore
 import dev.xiaonuoboard.app.data.SoundFeedback
+import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,4 +30,10 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** Per-artwork latest-wins serialized save worker on [appScope]. */
     val artworkSaver = ArtworkSaveCoordinator(appScope)
+
+    init {
+        // Works drawn on the built-in pictures (no longer shipped) cannot be opened any more: drop them.
+        val removed = artworks.deleteWhere { !PageRepository.isCustomPageId(it.pageId) }
+        if (removed > 0) DiagLog.log(DiagLog.APP) { "removed $removed works of built-in pictures" }
+    }
 }

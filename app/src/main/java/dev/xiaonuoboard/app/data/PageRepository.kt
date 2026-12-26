@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/** Metadata stored next to each AI-generated / imported page (`filesDir/ai_packs/{id}/meta.json`). */
+/** Metadata stored next to each AI-generated / imported picture (`filesDir/ai_packs/{id}/meta.json`). */
 @Serializable
 data class CustomPageMeta(
     val id: String,
@@ -21,44 +21,32 @@ data class CustomPageMeta(
     val prompt: String = "",
 )
 
+enum class PageSource { AI, IMPORTED }
+
+/** A coloring picture: line art + optional pixel-aligned colored reference, both files on disk. */
+data class ColoringPage(
+    val id: String,
+    val title: String,
+    /** Absolute file path of the line art. */
+    val linePath: String,
+    /** Absolute file path of the colored reference, if any. */
+    val refPath: String?,
+    val source: PageSource,
+    val palette: List<Int> = emptyList(),
+    /** Reference characters (library ids) the picture was generated from. */
+    val characterIds: List<String> = emptyList(),
+)
+
 /**
- * Single source of coloring templates: built-in asset packs (manifest), AI-generated pages
- * (permanent offline cache in `filesDir/ai_packs/`) and locally imported images.
+ * The coloring pictures: AI-generated pictures (permanent offline cache in `filesDir/ai_packs/`)
+ * and locally imported images. Nothing is bundled with the app.
  */
 class PageRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
     val aiDir: File get() = File(context.filesDir, "ai_packs").apply { mkdirs() }
 
-    val manifest: BuiltinManifest by lazy {
-        runCatching {
-            context.assets.open(BuiltinManifest.ASSET_PATH).bufferedReader().use { BuiltinManifest.parse(it.readText()) }
-        }.getOrElse { BuiltinManifest() }
-    }
-
-    val builtinPages: List<ColoringPage> by lazy {
-        manifest.pages.sortedWith(compareBy({ it.category }, { it.index })).map { p ->
-            ColoringPage(
-                id = p.id,
-                category = p.category,
-                title = p.title,
-                titleZh = p.titleZh.ifBlank { p.title },
-                titleEn = p.titleEn.ifBlank { p.title },
-                titleJa = p.titleJa.ifBlank { p.title },
-                difficulty = p.difficulty,
-                linePath = p.line,
-                refPath = p.ref,
-                source = PageSource.BUILTIN,
-                palette = p.palette.mapNotNull { PaletteExtractor.parseHex(it) },
-            )
-        }
-    }
-
-    fun pagesFor(category: String): List<ColoringPage> = when (category) {
-        HomeTabs.AI -> customPages()
-        else -> builtinPages.filter { it.category == category }
-    }
-
+    /** Every saved picture, newest first. */
     fun customPages(): List<ColoringPage> {
         val dirs = aiDir.listFiles()?.filter { it.isDirectory } ?: return emptyList()
         return dirs.mapNotNull { dir ->
@@ -70,9 +58,7 @@ class PageRepository(private val context: Context) {
             val ref = File(dir, "ref.png").takeIf { it.exists() }
             meta.createdAt to ColoringPage(
                 id = meta.id,
-                category = HomeTabs.AI,
                 title = meta.title,
-                difficulty = if (meta.source == "imported") "imported" else "ai",
                 linePath = line.absolutePath,
                 refPath = ref?.absolutePath,
                 source = if (meta.source == "imported") PageSource.IMPORTED else PageSource.AI,
@@ -82,13 +68,9 @@ class PageRepository(private val context: Context) {
         }.sortedByDescending { it.first }.map { it.second }
     }
 
-    fun findBuiltinPage(id: String): ColoringPage? =
-        builtinPages.firstOrNull { it.id == id }
+    fun findPage(id: String): ColoringPage? = customPages().firstOrNull { it.id == id }
 
-    fun findPage(id: String): ColoringPage? =
-        findBuiltinPage(id) ?: customPages().firstOrNull { it.id == id }
-
-    /** Persists a new custom page (AI result or local import). Bitmaps must already be 1200×1600. */
+    /** Persists a new picture (AI result or local import). Bitmaps must already be 1200×1600. */
     fun saveCustomPage(
         title: String,
         line: Bitmap,
@@ -114,5 +96,10 @@ class PageRepository(private val context: Context) {
 
     fun deleteCustomPage(id: String) {
         File(aiDir, id).takeIf { it.isDirectory && id.isNotBlank() }?.deleteRecursively()
+    }
+
+    companion object {
+        /** AI / imported pictures have `ai_…` / `imp_…` ids; any other id belonged to the removed built-in packs. */
+        fun isCustomPageId(id: String): Boolean = id.startsWith("ai_") || id.startsWith("imp_")
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.xiaonuoboard.app.data.HomeTabs
 import dev.xiaonuoboard.app.i18n.LocalAppStrings
 import kotlin.math.PI
 import kotlin.math.cos
@@ -335,59 +334,6 @@ object KidIcons {
         }
     }
 
-    /** Eye icon for translucent reference ghost underlay. */
-    @Composable
-    fun Eye(active: Boolean, tint: Color, modifier: Modifier = Modifier.size(26.dp)) {
-        val desc = LocalAppStrings.current.cdGhostUnderlay
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.10f
-            val eye = Path().apply {
-                moveTo(s * 0.10f, s * 0.50f)
-                quadraticTo(s * 0.50f, s * 0.12f, s * 0.90f, s * 0.50f)
-                quadraticTo(s * 0.50f, s * 0.88f, s * 0.10f, s * 0.50f)
-                close()
-            }
-            drawPath(eye, tint, style = Stroke(sw, join = StrokeJoin.Round))
-            drawCircle(tint, radius = if (active) s * 0.16f else s * 0.12f, center = Offset(s * 0.50f, s * 0.50f))
-        }
-    }
-
-    /** Diagonal expand arrows for PiP. */
-    @Composable
-    fun Expand(tint: Color, modifier: Modifier = Modifier.size(24.dp)) {
-        val desc = LocalAppStrings.current.cdExpandRef
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.11f
-            drawLine(tint, Offset(s * 0.22f, s * 0.78f), Offset(s * 0.78f, s * 0.22f), sw, StrokeCap.Round)
-            val tr = Path().apply {
-                moveTo(s * 0.52f, s * 0.22f); lineTo(s * 0.78f, s * 0.22f); lineTo(s * 0.78f, s * 0.48f)
-            }
-            val bl = Path().apply {
-                moveTo(s * 0.48f, s * 0.78f); lineTo(s * 0.22f, s * 0.78f); lineTo(s * 0.22f, s * 0.52f)
-            }
-            drawPath(tr, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(bl, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
-
-    /** Collapse chevron for PiP. */
-    @Composable
-    fun Collapse(tint: Color, modifier: Modifier = Modifier.size(24.dp)) {
-        val desc = LocalAppStrings.current.cdCollapseRef
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.12f
-            val p = Path().apply {
-                moveTo(s * 0.24f, s * 0.36f)
-                lineTo(s * 0.50f, s * 0.66f)
-                lineTo(s * 0.76f, s * 0.36f)
-            }
-            drawPath(p, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
-
     /** Palette / color-dots toggle icon for showing or hiding the full 16-color tray. */
     @Composable
     fun MoreColors(expanded: Boolean, tint: Color, modifier: Modifier = Modifier.size(30.dp)) {
@@ -489,20 +435,6 @@ object KidIcons {
         }
     }
 
-    /** Magic wand with a big sparkle (AI 魔法画坊). */
-    @Composable
-    fun MagicWand(tint: Color, modifier: Modifier = Modifier.size(30.dp)) {
-        val desc = LocalAppStrings.current.cdAiMagic
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.11f
-            drawLine(tint, Offset(s * 0.16f, s * 0.86f), Offset(s * 0.56f, s * 0.46f), sw, StrokeCap.Round)
-            drawPath(sparkle(s * 0.68f, s * 0.32f, s * 0.24f), tint)
-            drawPath(sparkle(s * 0.26f, s * 0.24f, s * 0.11f), tint)
-            drawCircle(tint, radius = s * 0.05f, center = Offset(s * 0.86f, s * 0.70f))
-        }
-    }
-
     /** Small closed padlock: the button opens a parent-locked area (家长锁). */
     @Composable
     fun ParentLock(tint: Color, modifier: Modifier = Modifier.size(22.dp)) {
@@ -551,144 +483,6 @@ object KidIcons {
         }
     }
 
-    /** Six-armed snowflake with V branches (艾莎 / Frozen). */
-    @Composable
-    fun Snowflake(tint: Color, modifier: Modifier = Modifier.size(28.dp)) {
-        val desc = LocalAppStrings.current.cdSnowflake
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.085f
-            val c = Offset(s * 0.5f, s * 0.5f)
-            for (i in 0 until 6) {
-                rotate(i * 60f, pivot = c) {
-                    drawLine(tint, c, Offset(c.x, s * 0.10f), sw, StrokeCap.Round)
-                    drawLine(tint, Offset(c.x, s * 0.26f), Offset(c.x - s * 0.11f, s * 0.15f), sw * 0.85f, StrokeCap.Round)
-                    drawLine(tint, Offset(c.x, s * 0.26f), Offset(c.x + s * 0.11f, s * 0.15f), sw * 0.85f, StrokeCap.Round)
-                }
-            }
-            drawCircle(tint, radius = s * 0.07f, center = c)
-        }
-    }
-
-    /** Puppy face with floppy ears and a big nose (布鲁伊 / Bluey). */
-    @Composable
-    fun Dog(tint: Color, modifier: Modifier = Modifier.size(28.dp)) {
-        val desc = LocalAppStrings.current.cdDog
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.085f
-            drawRoundRect(
-                color = tint,
-                topLeft = Offset(s * 0.22f, s * 0.20f),
-                size = Size(s * 0.56f, s * 0.66f),
-                cornerRadius = CornerRadius(s * 0.26f),
-                style = Stroke(sw, join = StrokeJoin.Round),
-            )
-            // Floppy ears hanging off both sides of the head (solid, so they read at 28dp).
-            val earL = Path().apply {
-                moveTo(s * 0.32f, s * 0.24f)
-                cubicTo(s * 0.12f, s * 0.18f, s * 0.02f, s * 0.46f, s * 0.12f, s * 0.64f)
-                cubicTo(s * 0.20f, s * 0.66f, s * 0.26f, s * 0.52f, s * 0.30f, s * 0.42f)
-                close()
-            }
-            val earR = Path().apply {
-                moveTo(s * 0.68f, s * 0.24f)
-                cubicTo(s * 0.88f, s * 0.18f, s * 0.98f, s * 0.46f, s * 0.88f, s * 0.64f)
-                cubicTo(s * 0.80f, s * 0.66f, s * 0.74f, s * 0.52f, s * 0.70f, s * 0.42f)
-                close()
-            }
-            drawPath(earL, tint)
-            drawPath(earR, tint)
-            drawPath(earL, tint, style = Stroke(sw * 0.8f, join = StrokeJoin.Round))
-            drawPath(earR, tint, style = Stroke(sw * 0.8f, join = StrokeJoin.Round))
-            drawCircle(tint, radius = s * 0.055f, center = Offset(s * 0.40f, s * 0.46f))
-            drawCircle(tint, radius = s * 0.055f, center = Offset(s * 0.60f, s * 0.46f))
-            drawOval(tint, topLeft = Offset(s * 0.41f, s * 0.57f), size = Size(s * 0.18f, s * 0.11f))
-            drawLine(tint, Offset(s * 0.50f, s * 0.67f), Offset(s * 0.50f, s * 0.74f), sw * 0.8f, StrokeCap.Round)
-        }
-    }
-
-    /** Round piggy face with a big snout (小猪佩奇 / Peppa Pig). */
-    @Composable
-    fun Pig(tint: Color, modifier: Modifier = Modifier.size(28.dp)) {
-        val desc = LocalAppStrings.current.cdPig
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.085f
-            val earL = Path().apply {
-                moveTo(s * 0.20f, s * 0.30f); lineTo(s * 0.22f, s * 0.08f); lineTo(s * 0.40f, s * 0.20f); close()
-            }
-            val earR = Path().apply {
-                moveTo(s * 0.80f, s * 0.30f); lineTo(s * 0.78f, s * 0.08f); lineTo(s * 0.60f, s * 0.20f); close()
-            }
-            drawPath(earL, tint)
-            drawPath(earR, tint)
-            drawPath(earL, tint, style = Stroke(sw, join = StrokeJoin.Round))
-            drawPath(earR, tint, style = Stroke(sw, join = StrokeJoin.Round))
-            drawCircle(tint, radius = s * 0.36f, center = Offset(s * 0.5f, s * 0.54f), style = Stroke(sw))
-            drawCircle(tint, radius = s * 0.05f, center = Offset(s * 0.36f, s * 0.42f))
-            drawCircle(tint, radius = s * 0.05f, center = Offset(s * 0.64f, s * 0.42f))
-            drawOval(
-                tint,
-                topLeft = Offset(s * 0.33f, s * 0.54f),
-                size = Size(s * 0.34f, s * 0.22f),
-                style = Stroke(sw, join = StrokeJoin.Round),
-            )
-            drawCircle(tint, radius = s * 0.04f, center = Offset(s * 0.44f, s * 0.65f))
-            drawCircle(tint, radius = s * 0.04f, center = Offset(s * 0.56f, s * 0.65f))
-        }
-    }
-
-    /** Round bun-hero face: big round nose and cheeks, happy smile (面包超人 / Anpanman). */
-    @Composable
-    fun BunFace(tint: Color, modifier: Modifier = Modifier.size(28.dp)) {
-        val desc = LocalAppStrings.current.cdBunFace
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.085f
-            drawCircle(tint, radius = s * 0.40f, center = Offset(s * 0.5f, s * 0.5f), style = Stroke(sw))
-            drawCircle(tint, radius = s * 0.11f, center = Offset(s * 0.27f, s * 0.56f), style = Stroke(sw * 0.8f))
-            drawCircle(tint, radius = s * 0.11f, center = Offset(s * 0.73f, s * 0.56f), style = Stroke(sw * 0.8f))
-            drawCircle(tint, radius = s * 0.11f, center = Offset(s * 0.50f, s * 0.52f))
-            drawCircle(tint, radius = s * 0.045f, center = Offset(s * 0.36f, s * 0.34f))
-            drawCircle(tint, radius = s * 0.045f, center = Offset(s * 0.64f, s * 0.34f))
-            drawArc(
-                color = tint,
-                startAngle = 25f,
-                sweepAngle = 130f,
-                useCenter = false,
-                topLeft = Offset(s * 0.36f, s * 0.52f),
-                size = Size(s * 0.28f, s * 0.22f),
-                style = Stroke(sw * 0.8f, cap = StrokeCap.Round),
-            )
-        }
-    }
-
-    /** Bold "AB" letters (字母). */
-    @Composable
-    fun Letters(tint: Color, modifier: Modifier = Modifier.size(28.dp)) {
-        val desc = LocalAppStrings.current.cdLetters
-        Canvas(modifier.semantics { contentDescription = desc }) {
-            val s = size.minDimension
-            val sw = s * 0.095f
-            val style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val a = Path().apply {
-                moveTo(s * 0.08f, s * 0.82f); lineTo(s * 0.28f, s * 0.18f); lineTo(s * 0.48f, s * 0.82f)
-                moveTo(s * 0.16f, s * 0.60f); lineTo(s * 0.40f, s * 0.60f)
-            }
-            drawPath(a, tint, style = style)
-            val b = Path().apply {
-                moveTo(s * 0.60f, s * 0.82f); lineTo(s * 0.60f, s * 0.18f); lineTo(s * 0.74f, s * 0.18f)
-                cubicTo(s * 0.92f, s * 0.18f, s * 0.92f, s * 0.48f, s * 0.74f, s * 0.48f)
-                lineTo(s * 0.60f, s * 0.48f)
-                moveTo(s * 0.74f, s * 0.48f)
-                cubicTo(s * 0.96f, s * 0.48f, s * 0.96f, s * 0.82f, s * 0.74f, s * 0.82f)
-                lineTo(s * 0.60f, s * 0.82f)
-            }
-            drawPath(b, tint, style = style)
-        }
-    }
-
     /** Framed picture hanging on a nail (我的作品). */
     @Composable
     fun GalleryFrame(tint: Color, modifier: Modifier = Modifier.size(28.dp)) {
@@ -717,20 +511,6 @@ object KidIcons {
                 lineTo(s * 0.80f, s * 0.80f)
             }
             drawPath(hills, tint, style = Stroke(sw * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
-
-    /** Glyph of a Home category tab. */
-    @Composable
-    fun TabGlyph(icon: HomeTabs.Icon, tint: Color, modifier: Modifier = Modifier.size(28.dp)) {
-        when (icon) {
-            HomeTabs.Icon.SNOWFLAKE -> Snowflake(tint, modifier)
-            HomeTabs.Icon.DOG -> Dog(tint, modifier)
-            HomeTabs.Icon.PIG -> Pig(tint, modifier)
-            HomeTabs.Icon.BUN_FACE -> BunFace(tint, modifier)
-            HomeTabs.Icon.LETTERS -> Letters(tint, modifier)
-            HomeTabs.Icon.MAGIC -> MagicWand(tint, modifier)
-            HomeTabs.Icon.GALLERY -> GalleryFrame(tint, modifier)
         }
     }
 
@@ -800,6 +580,22 @@ object KidIcons {
             drawLine(tint, Offset(s * 0.47f, s * 0.42f), Offset(s * 0.47f, s * 0.76f), sw * 1.3f, StrokeCap.Round)
             drawLine(tint, Offset(s * 0.30f, s * 0.59f), Offset(s * 0.64f, s * 0.59f), sw * 1.3f, StrokeCap.Round)
             drawPath(sparkle(s * 0.82f, s * 0.14f, s * 0.13f), tint)
+        }
+    }
+
+    /** Head-and-shoulders figure (reference characters); decorative, the button carries the label. */
+    @Composable
+    fun Person(tint: Color, modifier: Modifier = Modifier.size(30.dp)) {
+        Canvas(modifier) {
+            val s = size.minDimension
+            val sw = s * 0.10f
+            drawCircle(tint, radius = s * 0.17f, center = Offset(s * 0.50f, s * 0.30f), style = Stroke(sw))
+            val body = Path().apply {
+                moveTo(s * 0.16f, s * 0.88f)
+                cubicTo(s * 0.16f, s * 0.50f, s * 0.84f, s * 0.50f, s * 0.84f, s * 0.88f)
+                close()
+            }
+            drawPath(body, tint, style = Stroke(sw, join = StrokeJoin.Round))
         }
     }
 

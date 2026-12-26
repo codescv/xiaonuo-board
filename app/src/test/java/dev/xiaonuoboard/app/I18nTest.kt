@@ -3,11 +3,7 @@ package dev.xiaonuoboard.app
 import android.content.SharedPreferences
 import dev.xiaonuoboard.app.ai.PromptBuilder
 import dev.xiaonuoboard.app.data.AppSettings
-import dev.xiaonuoboard.app.data.BuiltinManifest
-import dev.xiaonuoboard.app.data.ColoringPage
 import dev.xiaonuoboard.app.data.DiagLogExporter
-import dev.xiaonuoboard.app.data.HomeTabs
-import dev.xiaonuoboard.app.data.PageSource
 import dev.xiaonuoboard.app.data.SettingsStore
 import dev.xiaonuoboard.app.eink.BooxSdkMode
 import dev.xiaonuoboard.app.eink.EinkMode
@@ -43,11 +39,6 @@ class I18nTest {
         "Ff", "Gg", "Hh", "Ii", "Jj", "Kk", "Ll", "Mm", "Nn", "Oo", "Pp", "Qq", "Rr", "Ss", "Tt",
         "Uu", "Vv", "Ww", "Xx", "Yy", "Zz", "UFO", "MB", "KB", "s", "d", "MM", "dd", "HH", "mm",
     )
-
-    private val assetsRoot: File = listOf("src/main/assets", "app/src/main/assets")
-        .map { File(it, BuiltinManifest.ASSET_DIR) }
-        .firstOrNull { File(it, "manifest.json").exists() }
-        ?: error("builtin_packs/manifest.json not found")
 
     private val resRoot: File = listOf("src/main/res", "app/src/main/res")
         .map { File(it) }
@@ -116,22 +107,6 @@ class I18nTest {
             for ((k, v) in entries) {
                 assertTrue("${pack.language.code}.$k must not be blank", v.isNotBlank())
             }
-            assertEquals("${pack.language.code} alphabetObjects count", 26, pack.alphabetObjects.size)
-            assertEquals(
-                "${pack.language.code} tabTitles keys",
-                HomeTabs.ALL.map { it.id }.toSet(),
-                pack.tabTitles.keys,
-            )
-            assertEquals(
-                "${pack.language.code} promptCharacters keys",
-                PromptBuilder.CHARACTERS.map { it.id }.toSet(),
-                pack.promptCharacters.keys,
-            )
-            assertEquals(
-                "${pack.language.code} promptScenes keys",
-                PromptBuilder.SCENES.map { it.id }.toSet(),
-                pack.promptScenes.keys,
-            )
             assertEquals(
                 "${pack.language.code} crayons keys",
                 KaleidoPalette.CRAYONS.map { it.id }.toSet(),
@@ -145,7 +120,7 @@ class I18nTest {
             PromptBuilder.Difficulty.entries.forEach { assertTrue(it.label(pack).isNotBlank()) }
             assertTrue(pack.pagerInfo(1, 3, 10).isNotBlank())
             assertTrue(pack.parentGatePrompt("3 × 4 = ?").isNotBlank())
-            assertTrue(pack.galleryTitle(5).isNotBlank())
+            assertTrue(pack.homeWorksTitle(5).contains("5"))
             assertTrue(pack.galleryInProgress(55).isNotBlank())
             assertTrue(pack.settingsDiagDesc(500, 12).isNotBlank())
             assertTrue(pack.otaDownloadingPct("v1.1.9", 42, "5.2", "/ 12.3 MB", " · 512 KB/s").isNotBlank())
@@ -197,94 +172,20 @@ class I18nTest {
     }
 
     @Test
-    fun manifestLocalizesAllCategoriesAndSixtySixPagesWithoutBilingualLeaks() {
-        val manifest = BuiltinManifest.parse(File(assetsRoot, "manifest.json").readText())
-        assertEquals(5, manifest.categories.size)
-        assertEquals(66, manifest.pages.size)
-
-        for (cat in manifest.categories) {
-            assertTrue("${cat.id} title_zh", cat.titleZh.isNotBlank())
-            assertTrue("${cat.id} title_en", cat.titleEn.isNotBlank())
-            assertTrue("${cat.id} title_ja", cat.titleJa.isNotBlank())
-            assertFalse("${cat.id} title_en CJK", cjkRegex.containsMatchIn(cat.titleEn))
-            assertFalse("${cat.id} title_en Kana", kanaRegex.containsMatchIn(cat.titleEn))
-            assertFalse("${cat.id} title_zh Kana", kanaRegex.containsMatchIn(cat.titleZh))
-        }
-
-        for (p in manifest.pages) {
-            assertTrue("${p.id} title_zh", p.titleZh.isNotBlank())
-            assertTrue("${p.id} title_en", p.titleEn.isNotBlank())
-            assertTrue("${p.id} title_ja", p.titleJa.isNotBlank())
-            assertFalse("${p.id} title_en CJK: ${p.titleEn}", cjkRegex.containsMatchIn(p.titleEn))
-            assertFalse("${p.id} title_en Kana: ${p.titleEn}", kanaRegex.containsMatchIn(p.titleEn))
-            assertNoUnexpectedEnglishWords("${p.id}.title_zh", p.titleZh)
-            assertNoUnexpectedEnglishWords("${p.id}.title_ja", p.titleJa)
-
-            if (p.category == "alphabet") {
-                val up = 'A' + (p.index - 1)
-                val pair = "$up${up.lowercaseChar()}"
-                assertTrue("${p.id} zh starts with $pair: ${p.titleZh}", p.titleZh.startsWith("$pair "))
-                assertTrue("${p.id} en starts with $pair: ${p.titleEn}", p.titleEn.startsWith("$pair "))
-                assertTrue("${p.id} ja starts with $pair: ${p.titleJa}", p.titleJa.startsWith("$pair "))
-                // Verify bilingual "Aa 苹果 Apple" format is gone: after the letter pair, zh has no Latin letters.
-                val zhRest = p.titleZh.removePrefix("$pair ")
-                assertFalse("${p.id} zh leaked English word: ${p.titleZh}", Regex("[A-Za-z]").containsMatchIn(zhRest))
-                val jaRest = p.titleJa.removePrefix("$pair ")
-                assertFalse("${p.id} ja leaked English word: ${p.titleJa}", Regex("[A-Za-z]").containsMatchIn(jaRest))
-            }
-        }
-
-        // ColoringPage.localizedTitle localizes BUILTIN pages but keeps AI/IMPORTED titles as created.
-        val builtin = ColoringPage(
-            id = "alphabet_01", category = "alphabet", title = "Aa 苹果",
-            titleZh = "Aa 苹果", titleEn = "Aa Apple", titleJa = "Aa りんご",
-            difficulty = "easy", linePath = "l", refPath = "r", source = PageSource.BUILTIN,
-        )
-        assertEquals("Aa 苹果", builtin.localizedTitle(ResolvedLanguage.ZH))
-        assertEquals("Aa Apple", builtin.localizedTitle(ResolvedLanguage.EN))
-        assertEquals("Aa りんご", builtin.localizedTitle(ResolvedLanguage.JA))
-
-        val userAi = ColoringPage(
-            id = "ai_1", category = "ai", title = "My Custom Dragon",
-            titleZh = "My Custom Dragon", titleEn = "My Custom Dragon", titleJa = "My Custom Dragon",
-            difficulty = "ai", linePath = "l", refPath = "r", source = PageSource.AI,
-        )
-        for (lang in ResolvedLanguage.entries) {
-            assertEquals("My Custom Dragon", userAi.localizedTitle(lang))
-        }
-    }
-
-    @Test
     fun promptBuilderModelPromptsRemainEnglishAcrossAllUiLanguages() {
         for (lang in ResolvedLanguage.entries) {
             AppI18n.setResolved(lang)
-
-            assertFalse(cjkRegex.containsMatchIn(PromptBuilder.COLORIZE))
-            assertFalse(kanaRegex.containsMatchIn(PromptBuilder.COLORIZE))
-
-            for (obj in PromptBuilder.ALPHABET_OBJECTS) {
-                assertFalse("ALPHABET_OBJECTS '$obj' must stay English", cjkRegex.containsMatchIn(obj))
-                assertFalse("ALPHABET_OBJECTS '$obj' must stay English", kanaRegex.containsMatchIn(obj))
+            val prompts = listOf(
+                PromptBuilder.COLORIZE,
+                PromptBuilder.colorize(2),
+                PromptBuilder.scene("A cat on a hill.", referenceCount = 0, PromptBuilder.Difficulty.EASY),
+                PromptBuilder.scene("Two friends.", referenceCount = 2, PromptBuilder.Difficulty.STANDARD),
+            )
+            for (p in prompts) {
+                assertFalse("prompt must remain English in $lang: $p", cjkRegex.containsMatchIn(p))
+                assertFalse("prompt must remain English in $lang: $p", kanaRegex.containsMatchIn(p))
             }
-            for (c in PromptBuilder.CHARACTERS) {
-                assertFalse("CHARACTER '${c.id}' english prompt", cjkRegex.containsMatchIn(c.english))
-                assertTrue("CHARACTER '${c.id}' localized label", c.label().isNotBlank())
-            }
-            for (sc in PromptBuilder.SCENES) {
-                assertFalse("SCENE '${sc.id}' english prompt", cjkRegex.containsMatchIn(sc.english))
-                assertTrue("SCENE '${sc.id}' localized label", sc.label().isNotBlank())
-            }
-            val comboPrompt = PromptBuilder.combo(PromptBuilder.CHARACTERS[0], PromptBuilder.SCENES[0], PromptBuilder.Difficulty.EASY)
-            assertFalse("combo prompt must remain English in $lang", cjkRegex.containsMatchIn(comboPrompt))
-            assertFalse("combo prompt must remain English in $lang", kanaRegex.containsMatchIn(comboPrompt))
-            assertTrue(comboPrompt.contains("Black and white children's coloring book page"))
-
-            val alphaPrompt = PromptBuilder.alphabet('A', PromptBuilder.ALPHABET_OBJECTS[0], PromptBuilder.Difficulty.STANDARD)
-            assertFalse("alphabet prompt must remain English in $lang", cjkRegex.containsMatchIn(alphaPrompt))
-            assertTrue(alphaPrompt.contains("apple"))
-
-            val photoPrompt = PromptBuilder.photoToLineArt(PromptBuilder.Difficulty.EASY)
-            assertFalse("photo prompt must remain English in $lang", cjkRegex.containsMatchIn(photoPrompt))
+            assertTrue(prompts[2].contains("black-and-white toddler coloring book page"))
         }
     }
 

@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +58,6 @@ object ThumbCache {
 
 @Composable
 fun PageThumb(page: ColoringPage, ref: Boolean, modifier: Modifier = Modifier, sample: Int? = null) {
-    val context = LocalContext.current
     val inSample = sample ?: if (ref) 8 else 4
     val key = "page:${page.id}:$ref:$inSample"
     // Lint false positive: `value` is assigned in the producer below; the check does not see it.
@@ -71,7 +69,7 @@ fun PageThumb(page: ColoringPage, ref: Boolean, modifier: Modifier = Modifier, s
         } else {
             value = null
             value = withContext(Dispatchers.IO) {
-                BitmapIO.loadPageBitmap(context, page, ref, sample = inSample)?.also { ThumbCache.put(key, it) }
+                BitmapIO.loadPageBitmap(page, ref, sample = inSample)?.also { ThumbCache.put(key, it) }
             }
         }
     }
