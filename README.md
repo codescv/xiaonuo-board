@@ -13,6 +13,16 @@ Written in Kotlin with Jetpack Compose, plus a reflection-only bridge to the BOO
 
 Toolchain: Gradle 8.10.2, AGP 8.7.1, Kotlin 2.0.21, Compose BOM 2024.10.01, compileSdk/targetSdk 35, minSdk 26.
 
+## Debugging
+
+Debug builds mirror the in-app diagnostic log (`DiagLog`) to logcat under a single tag; release builds never install the mirror.
+
+```bash
+adb logcat -s XiaonuoDiag
+```
+
+Each line is `<monotonic ms> <TAG> <message>`, redacted with the same rules as the exported diagnostic log.
+
 ## Modules (`app/src/main/java/dev/xiaonuoboard/app/`)
 
 | Package | Contents |

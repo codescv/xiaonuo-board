@@ -1,6 +1,7 @@
 package dev.xiaonuoboard.app
 
 import dev.xiaonuoboard.app.data.DiagLogExporter
+import dev.xiaonuoboard.app.data.DiagLogcatMirror
 import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.eink.DiagRingBuffer
 import dev.xiaonuoboard.app.eink.StrokeStats
@@ -121,6 +122,32 @@ class DiagLogTest {
         DiagLog.clear()
         assertEquals(0, DiagLog.count)
         assertEquals(DiagRingBuffer.DEFAULT_CAPACITY, DiagLog.capacity)
+    }
+
+    @Test
+    fun mirrorReceivesOnlyAcceptedLines() {
+        val seen = ArrayList<String>()
+        DiagLog.mirror = { tag, msg -> seen.add("$tag $msg") }
+        try {
+            DiagLog.log(DiagLog.APP, "one")
+            DiagLog.log(DiagLog.RAW) { "two" }
+            DiagLog.enabled = false
+            DiagLog.log(DiagLog.APP, "hidden")
+        } finally {
+            DiagLog.enabled = true
+            DiagLog.mirror = null
+        }
+        DiagLog.log(DiagLog.APP, "after")
+        assertEquals(listOf("APP one", "RAW two"), seen)
+        DiagLog.clear()
+    }
+
+    @Test
+    fun logcatMirrorLineIsTimestampedAndRedacted() {
+        val line = DiagLogcatMirror.format(1234L, DiagLog.AI, "hdr Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig")
+        assertTrue(line, line.startsWith("1234 AI hdr Authorization: Bearer "))
+        assertFalse(line, line.contains("eyJhbGciOiJIUzI1NiJ9"))
+        assertEquals("77 APP launch v=1.2.3", DiagLogcatMirror.format(77L, DiagLog.APP, "launch v=1.2.3"))
     }
 
     // ---------------- stroke summary ----------------

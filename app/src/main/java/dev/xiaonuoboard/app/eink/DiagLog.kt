@@ -256,8 +256,18 @@ object DiagLog {
     val capacity: Int get() = buffer.capacity
     val byteSize: Int get() = buffer.byteSize
 
+    /**
+     * Optional live mirror of every accepted line, e.g. logcat in debug builds (see
+     * `DiagLogcatMirror`). `null` in release builds and JVM tests. Invoked on the logging thread
+     * right after the ring-buffer write, so it must be cheap, must not throw and must not log
+     * through [DiagLog] itself.
+     */
+    @Volatile var mirror: ((tag: String, msg: String) -> Unit)? = null
+
     fun log(tag: String, msg: String) {
-        if (enabled) buffer.log(tag, msg)
+        if (!enabled) return
+        buffer.log(tag, msg)
+        mirror?.invoke(tag, msg)
     }
 
     inline fun log(tag: String, msg: () -> String) {

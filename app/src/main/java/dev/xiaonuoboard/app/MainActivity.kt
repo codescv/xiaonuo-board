@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import dev.xiaonuoboard.app.data.CrashLogRecorder
+import dev.xiaonuoboard.app.data.DiagLogcatMirror
 import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.eink.OnyxEinkBridge
@@ -53,6 +54,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Debug builds only: live, redacted DiagLog mirror (`adb logcat -s XiaonuoDiag`).
+        if (BuildConfig.DEBUG) DiagLogcatMirror.install()
         CrashLogRecorder.install(applicationContext, DiagLog.ringBuffer())
         // Sync saved UI language & BOOX SDK mode before init/canvas creation.
         AppI18n.setLanguage(container.settings.current.language)
