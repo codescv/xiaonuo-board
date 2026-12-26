@@ -37,6 +37,7 @@ import dev.xiaonuoboard.app.AppContainer
 import dev.xiaonuoboard.app.BuildConfig
 import dev.xiaonuoboard.app.ai.AiPipeline
 import dev.xiaonuoboard.app.ai.GeminiModels
+import dev.xiaonuoboard.app.ai.UnderstandingModels
 import dev.xiaonuoboard.app.data.BitmapIO
 import dev.xiaonuoboard.app.data.DiagLogExporter
 import dev.xiaonuoboard.app.data.persistGeminiDraftIfDirty
@@ -170,6 +171,14 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onImported: (Str
                         if (customModel.isNotBlank()) container.settings.update { it.copy(model = customModel.trim()) }
                     }
                 }
+                Text(s.settingsUnderstandingModelLabel, fontWeight = FontWeight.Bold)
+                UnderstandingModels.OPTIONS.forEach { opt ->
+                    EinkButton(
+                        "${opt.label} · ${opt.id}", Modifier.fillMaxWidth(),
+                        selected = settings.understandingModel == opt.id, fontSize = 15,
+                    ) { container.settings.update { it.copy(understandingModel = opt.id) } }
+                }
+                Text(s.settingsUnderstandingModelDesc, fontSize = 13.sp, color = Eink.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EinkButton(s.save, Modifier.weight(1f)) { persist(); testResult = s.settingsSaved }
                     EinkButton(s.settingsTestConnectivity, Modifier.weight(1f), selected = true) {

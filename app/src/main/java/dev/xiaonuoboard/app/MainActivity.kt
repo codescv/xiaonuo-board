@@ -29,11 +29,14 @@ import dev.xiaonuoboard.app.eink.OnyxEinkBridge
 import dev.xiaonuoboard.app.i18n.AppI18n
 import dev.xiaonuoboard.app.i18n.AppStrings
 import dev.xiaonuoboard.app.i18n.LocalAppStrings
-import dev.xiaonuoboard.app.ui.AiWorkshopScreen
 import dev.xiaonuoboard.app.ui.CanvasScreen
+import dev.xiaonuoboard.app.ui.CharactersScreen
 import dev.xiaonuoboard.app.ui.Eink
 import dev.xiaonuoboard.app.ui.GalleryScreen
+import dev.xiaonuoboard.app.ui.GenerateDraft
+import dev.xiaonuoboard.app.ui.GenerateScreen
 import dev.xiaonuoboard.app.ui.HomeScreen
+import dev.xiaonuoboard.app.ui.PagePickerScreen
 import dev.xiaonuoboard.app.ui.ParentGateDialog
 import dev.xiaonuoboard.app.ui.SettingsScreen
 import dev.xiaonuoboard.app.ui.XiaonuoTheme
@@ -44,7 +47,11 @@ sealed interface Screen {
     data object Home : Screen
     data class Canvas(val pageId: String, val artworkId: String?, val fresh: Boolean = false) : Screen
     data object Gallery : Screen
-    data object AiWorkshop : Screen
+    /** Choose a saved AI picture, or make a new one. */
+    data object PagePicker : Screen
+    data object Generate : Screen
+    /** Reference characters (user-imported, named pictures). */
+    data object Characters : Screen
     data object Settings : Screen
 }
 
@@ -90,6 +97,7 @@ fun XiaonuoApp(container: AppContainer) {
     var stack by remember { mutableStateOf(listOf<Screen>(Screen.Home)) }
     var homeTab by rememberSaveable { mutableStateOf(0) }
     var gateTarget by remember { mutableStateOf<Screen?>(null) }
+    val generateDraft = remember { GenerateDraft() }
     val settings by container.settings.settings.collectAsState()
     val config = LocalConfiguration.current
     val systemLocale = remember(config) {
@@ -107,6 +115,16 @@ fun XiaonuoApp(container: AppContainer) {
     fun push(s: Screen) { stack = stack + s }
     fun pop() { if (stack.size > 1) stack = stack.dropLast(1) }
     fun replaceTop(s: Screen) { stack = stack.dropLast(1) + s }
+
+    /**
+     * A picture was chosen in the picker / made on the generate screen: leave those screens (and the
+     * canvas they were opened from) for a new blank work of [pageId]; the same picture just returns.
+     */
+    fun openPicked(pageId: String) {
+        val base = stack.takeWhile { it !is Screen.Canvas && it != Screen.PagePicker && it != Screen.Generate }
+        val from = stack.firstOrNull { it is Screen.Canvas } as? Screen.Canvas
+        stack = if (from != null && from.pageId == pageId) base + from else base + Screen.Canvas(pageId, null, fresh = true)
+    }
 
     val view = LocalView.current
     // A canvas keeps its identity when its first auto-save assigns an artworkId (Screen.Canvas is
@@ -139,7 +157,7 @@ fun XiaonuoApp(container: AppContainer) {
                     onOpenPage = { pageId -> push(Screen.Canvas(pageId, container.artworks.latestFor(pageId)?.id)) },
                     onOpenArtwork = { art -> push(Screen.Canvas(art.pageId, art.id)) },
                     onFreshCopy = { pageId -> push(Screen.Canvas(pageId, null, fresh = true)) },
-                    onOpenAi = { gateTarget = Screen.AiWorkshop },
+                    onOpenAi = { push(Screen.PagePicker) },
                     onOpenSettings = { gateTarget = Screen.Settings },
                 )
                 is Screen.Canvas -> CanvasScreen(
@@ -155,11 +173,21 @@ fun XiaonuoApp(container: AppContainer) {
                     onContinue = { art -> push(Screen.Canvas(art.pageId, art.id)) },
                     onFreshCopy = { pageId -> push(Screen.Canvas(pageId, null, fresh = true)) },
                 )
-                Screen.AiWorkshop -> AiWorkshopScreen(
+                Screen.PagePicker -> PagePickerScreen(
                     container = container,
+                    currentPageId = (stack.getOrNull(stack.size - 2) as? Screen.Canvas)?.pageId,
                     onBack = { pop() },
-                    onColorNow = { pageId -> replaceTop(Screen.Canvas(pageId, null, fresh = true)) },
+                    onPick = { pageId -> openPicked(pageId) },
+                    onGenerate = { generateDraft.reset(); push(Screen.Generate) },
                 )
+                Screen.Generate -> GenerateScreen(
+                    container = container,
+                    draft = generateDraft,
+                    onBack = { pop() },
+                    onManageCharacters = { push(Screen.Characters) },
+                    onColorNow = { pageId -> openPicked(pageId) },
+                )
+                Screen.Characters -> CharactersScreen(container = container, onBack = { pop() })
                 Screen.Settings -> SettingsScreen(
                     container = container,
                     onBack = { pop() },

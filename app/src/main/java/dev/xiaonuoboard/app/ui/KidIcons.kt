@@ -803,6 +803,29 @@ object KidIcons {
         }
     }
 
+    /** Microphone (spoken picture request). */
+    @Composable
+    fun Mic(tint: Color, modifier: Modifier = Modifier.size(36.dp)) {
+        val desc = LocalAppStrings.current.cdMic
+        Canvas(modifier.semantics { contentDescription = desc }) {
+            val s = size.minDimension
+            val sw = s * 0.09f
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(s * 0.36f, s * 0.10f),
+                size = Size(s * 0.28f, s * 0.46f),
+                cornerRadius = CornerRadius(s * 0.14f),
+            )
+            val cradle = Path().apply {
+                moveTo(s * 0.22f, s * 0.42f)
+                cubicTo(s * 0.22f, s * 0.80f, s * 0.78f, s * 0.80f, s * 0.78f, s * 0.42f)
+            }
+            drawPath(cradle, tint, style = Stroke(sw, cap = StrokeCap.Round))
+            drawLine(tint, Offset(s * 0.50f, s * 0.71f), Offset(s * 0.50f, s * 0.88f), sw, StrokeCap.Round)
+            drawLine(tint, Offset(s * 0.34f, s * 0.90f), Offset(s * 0.66f, s * 0.90f), sw, StrokeCap.Round)
+        }
+    }
+
     /** Backspace key: arrow-shaped key cap with an ✕ (parent-gate number pad). */
     @Composable
     fun Backspace(tint: Color, modifier: Modifier = Modifier.size(30.dp)) {

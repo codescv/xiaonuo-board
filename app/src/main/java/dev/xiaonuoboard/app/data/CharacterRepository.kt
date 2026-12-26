@@ -71,6 +71,18 @@ class CharacterRepository internal constructor(
         return state.value.none { it.id != excludeId && it.name.equals(trimmed, ignoreCase = true) }
     }
 
+    /** [base] if it is free, otherwise the first free "base 2", "base 3" … (a blank base gives "1", "2" …). */
+    fun uniqueName(base: String): String {
+        val trimmed = base.trim()
+        if (trimmed.isNotEmpty() && isNameAvailable(trimmed)) return trimmed
+        var n = if (trimmed.isEmpty()) 1 else 2
+        while (true) {
+            val candidate = if (trimmed.isEmpty()) "$n" else "$trimmed $n"
+            if (isNameAvailable(candidate)) return candidate
+            n++
+        }
+    }
+
     /** Imports [src] as a named character (does not recycle [src]). */
     fun add(name: String, src: Bitmap): RefCharacter =
         addWith(name) { file -> writeJpeg(src, file) }
@@ -137,5 +149,6 @@ class CharacterRepository internal constructor(
     companion object {
         const val MAX_DIM = 1024
         const val JPEG_QUALITY = 92
+        const val MAX_NAME_CHARS = 24
     }
 }

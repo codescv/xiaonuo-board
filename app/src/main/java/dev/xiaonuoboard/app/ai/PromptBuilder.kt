@@ -79,18 +79,24 @@ object PromptBuilder {
                 "ZERO checkered patterns, ZERO small details."
     }
 
-    /** Reference-aware line-art prompt matching `scripts/generate_vertex_packs.py`. */
+    /** Reference-aware line-art prompt; the request carries [referenceCount] character pictures first, in order. */
     fun scene(subject: String, referenceCount: Int, difficulty: Difficulty): String {
-        val refClause = if (referenceCount > 0) {
-            "Match the character design, face, hair/ears, and outfit of the character(s) in the attached reference image(s), " +
-                "simplified into big bold toddler-coloring-book shapes. "
-        } else {
+        val refClause = if (referenceCount <= 0) {
             ""
+        } else {
+            val which = if (referenceCount == 1) {
+                "The attached image is a character reference (reference image 1). "
+            } else {
+                "The $referenceCount attached images are character references, numbered reference image 1 to $referenceCount in the order they are attached. "
+            }
+            which + "Match the character design, face, hair/ears, and outfit of the character(s) in the attached reference image(s), " +
+                "simplified into big bold toddler-coloring-book shapes. "
         }
         return "Create a black-and-white toddler coloring book page (3:4 vertical portrait). $refClause" +
             "Subject: ${subject.trim()} ${complexity(difficulty)} " +
             "CRITICAL RULES: Pure black thick outlines (#000000) on a pure solid white background (#FFFFFF). " +
             "NO gray tones, NO shading, NO cross-hatching, NO gradients, NO color, NO text, NO watermarks, NO border frame. " +
+            "Every shape must be a fully closed contour with no gaps. " +
             "Simplify all clothes, hair, and props into BIG, WIDE, EASY-TO-COLOR closed regions with NO tiny narrow gaps."
     }
 

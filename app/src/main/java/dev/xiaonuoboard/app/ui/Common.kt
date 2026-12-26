@@ -58,9 +58,10 @@ object ThumbCache {
 }
 
 @Composable
-fun PageThumb(page: ColoringPage, ref: Boolean, modifier: Modifier = Modifier) {
+fun PageThumb(page: ColoringPage, ref: Boolean, modifier: Modifier = Modifier, sample: Int? = null) {
     val context = LocalContext.current
-    val key = "page:${page.id}:$ref"
+    val inSample = sample ?: if (ref) 8 else 4
+    val key = "page:${page.id}:$ref:$inSample"
     // Lint false positive: `value` is assigned in the producer below; the check does not see it.
     @Suppress("ProduceStateDoesNotAssignValue")
     val bmp by produceState<Bitmap?>(ThumbCache.get(key), key) {
@@ -70,7 +71,7 @@ fun PageThumb(page: ColoringPage, ref: Boolean, modifier: Modifier = Modifier) {
         } else {
             value = null
             value = withContext(Dispatchers.IO) {
-                BitmapIO.loadPageBitmap(context, page, ref, sample = if (ref) 8 else 4)?.also { ThumbCache.put(key, it) }
+                BitmapIO.loadPageBitmap(context, page, ref, sample = inSample)?.also { ThumbCache.put(key, it) }
             }
         }
     }
@@ -78,8 +79,8 @@ fun PageThumb(page: ColoringPage, ref: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun FileThumb(file: File, version: Long, modifier: Modifier = Modifier) {
-    val key = "file:${file.absolutePath}:$version"
+fun FileThumb(file: File, version: Long, modifier: Modifier = Modifier, sample: Int = 1) {
+    val key = "file:${file.absolutePath}:$version:$sample"
     // Lint false positive: `value` is assigned in the producer below; the check does not see it.
     @Suppress("ProduceStateDoesNotAssignValue")
     val bmp by produceState<Bitmap?>(ThumbCache.get(key), key) {
@@ -89,7 +90,7 @@ fun FileThumb(file: File, version: Long, modifier: Modifier = Modifier) {
         } else {
             value = null
             value = withContext(Dispatchers.IO) {
-                if (file.exists()) BitmapIO.decode(file.inputStream())?.also { ThumbCache.put(key, it) } else null
+                if (file.exists()) BitmapIO.decode(file.inputStream(), sample)?.also { ThumbCache.put(key, it) } else null
             }
         }
     }

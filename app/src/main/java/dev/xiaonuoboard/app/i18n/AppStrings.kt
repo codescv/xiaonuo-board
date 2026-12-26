@@ -129,6 +129,52 @@ interface AppStrings {
     val promptScenes: Map<String, String>
     val alphabetObjects: List<String>
 
+    // Reference characters, picture picker, generate screen & voice
+    val charsTitleTemplate: String // %d = count
+    val charsAdd: String
+    val charsEmpty: String
+    val charsNameTitle: String
+    val charsNamePlaceholder: String
+    val charsNameTaken: String
+    val charsNameBlank: String
+    val charsRename: String
+    val charsImporting: String
+    val charsImportFailedTemplate: String // %s = error
+    val charsImportedTemplate: String // %d = count
+    val charsPickerUnavailable: String
+    val pickTitle: String
+    val pickFilterAll: String
+    val pickGenerateTitle: String
+    val pickGenerateSubtitle: String
+    val pickEmptyFiltered: String
+    val genCharactersLabelTemplate: String // %d = max characters
+    val genManage: String
+    val genNoCharacters: String
+    val genRequestLabel: String
+    val genTextPlaceholder: String
+    val genTooManyCharactersTemplate: String // %d = max characters
+    val genNeedRequest: String
+    val genDifficultyLabel: String
+    val genButton: String
+    val genUnderstanding: String
+    val genNotUnderstood: String
+    val genHeardTemplate: String // %s = transcript
+    val genHeardCharactersTemplate: String // %s = character names
+    val genHeardHint: String
+    val genDone: String
+    val genFallbackNote: String
+    val genSaved: String
+    val voiceStart: String
+    val voiceStop: String
+    val voiceListening: String
+    val voiceRecognizing: String
+    val voicePermissionDenied: String
+    val voiceMicFailed: String
+    val voiceTooQuiet: String
+    val settingsUnderstandingModelLabel: String
+    val settingsUnderstandingModelDesc: String
+    val cdMic: String
+
     // AI Pipeline & Gemini Client
     val aiStep1GenerateLine: String
     val aiStep2Sanitize: String
@@ -444,6 +490,14 @@ interface AppStrings {
         String.format(language.toLocale(), updateApkDowngradeTemplate, archiveCode, installedCode)
     fun updateFoundNoAsset(tag: String): String = String.format(language.toLocale(), updateFoundNoAssetTemplate, tag)
 
+    fun charsTitle(count: Int): String = String.format(language.toLocale(), charsTitleTemplate, count)
+    fun charsImportFailed(msg: String?): String = String.format(language.toLocale(), charsImportFailedTemplate, msg.orEmpty())
+    fun charsImported(count: Int): String = String.format(language.toLocale(), charsImportedTemplate, count)
+    fun genCharactersLabel(max: Int): String = String.format(language.toLocale(), genCharactersLabelTemplate, max)
+    fun genTooManyCharacters(max: Int): String = String.format(language.toLocale(), genTooManyCharactersTemplate, max)
+    fun genHeard(text: String): String = String.format(language.toLocale(), genHeardTemplate, text)
+    fun genHeardCharacters(names: String): String = String.format(language.toLocale(), genHeardCharactersTemplate, names)
+
     /** Flattens every string entry (properties, maps, lists) into a keyed map for parity & leak tests. */
     fun allEntries(): Map<String, String> {
         val out = LinkedHashMap<String, String>()
@@ -607,6 +661,51 @@ override val language = ResolvedLanguage.ZH
         "月亮", "鸟窝", "章鱼", "企鹅", "皇冠", "彩虹", "太阳", "大树", "雨伞", "火山", "鲸鱼", "木琴",
         "悠悠球", "斑马",
     )
+
+    override val charsTitleTemplate = "参考人物（%d）"
+    override val charsAdd = "添加人物"
+    override val charsEmpty = "还没有参考人物。点「添加人物」，选一张图片并起个名字。"
+    override val charsNameTitle = "给人物起个名字"
+    override val charsNamePlaceholder = "例如：艾莎"
+    override val charsNameTaken = "这个名字已经用过了"
+    override val charsNameBlank = "请输入名字"
+    override val charsRename = "改名"
+    override val charsImporting = "正在导入…"
+    override val charsImportFailedTemplate = "导入失败：%s"
+    override val charsImportedTemplate = "已导入 %d 个人物"
+    override val charsPickerUnavailable = "无法打开文件选择器"
+    override val pickTitle = "选择图片"
+    override val pickFilterAll = "全部"
+    override val pickGenerateTitle = "生成新图"
+    override val pickGenerateSubtitle = "说一句话或打字，让 AI 画出来"
+    override val pickEmptyFiltered = "这个人物还没有图片"
+    override val genCharactersLabelTemplate = "画里的人物（最多 %d 个）"
+    override val genManage = "管理人物"
+    override val genNoCharacters = "还没有参考人物，也可以直接描述想画的内容。"
+    override val genRequestLabel = "想画什么？"
+    override val genTextPlaceholder = "例如：艾莎和安娜一起堆雪人"
+    override val genTooManyCharactersTemplate = "最多选 %d 个人物"
+    override val genNeedRequest = "请先说一句话、打字，或者选一个人物"
+    override val genDifficultyLabel = "线条难度"
+    override val genButton = "开始生成"
+    override val genUnderstanding = "正在理解…"
+    override val genNotUnderstood = "没听明白，请再说一次或打字"
+    override val genHeardTemplate = "听到了：%s"
+    override val genHeardCharactersTemplate = "（人物：%s）"
+    override val genHeardHint = " 没问题就点「开始生成」"
+    override val genDone = "画好了！"
+    override val genFallbackNote = "（理解模型不可用，已按原文生成）"
+    override val genSaved = "已保存，可以在「选择图片」里找到"
+    override val voiceStart = "按一下说话"
+    override val voiceStop = "说完了"
+    override val voiceListening = "正在听…说完后再按一下"
+    override val voiceRecognizing = "正在识别…"
+    override val voicePermissionDenied = "需要麦克风权限才能语音输入"
+    override val voiceMicFailed = "无法打开麦克风"
+    override val voiceTooQuiet = "没有听到声音，请靠近一点再说一次"
+    override val settingsUnderstandingModelLabel = "语音和文字理解模型"
+    override val settingsUnderstandingModelDesc = "把语音或文字整理成画面描述；与生图共用 API Key 和 Base URL。"
+    override val cdMic = "语音输入"
 
     override val aiStep1GenerateLine = "① 正在生成黑白封闭线稿…"
     override val aiStep2Sanitize = "② 本地二值化去噪 + 闭运算封口质检…"
@@ -972,6 +1071,51 @@ override val language = ResolvedLanguage.EN
         "Whale", "Xylophone", "Yo-yo", "Zebra",
     )
 
+    override val charsTitleTemplate = "Characters (%d)"
+    override val charsAdd = "Add Character"
+    override val charsEmpty = "No characters yet. Tap Add Character, pick a picture and give it a name."
+    override val charsNameTitle = "Name this character"
+    override val charsNamePlaceholder = "e.g., Elsa"
+    override val charsNameTaken = "That name is already used"
+    override val charsNameBlank = "Please enter a name"
+    override val charsRename = "Rename"
+    override val charsImporting = "Importing…"
+    override val charsImportFailedTemplate = "Import failed: %s"
+    override val charsImportedTemplate = "Imported %d character(s)"
+    override val charsPickerUnavailable = "Could not open the file picker"
+    override val pickTitle = "Choose a Picture"
+    override val pickFilterAll = "All"
+    override val pickGenerateTitle = "Make a New Picture"
+    override val pickGenerateSubtitle = "Say it or type it and let AI draw"
+    override val pickEmptyFiltered = "No pictures with this character yet"
+    override val genCharactersLabelTemplate = "Characters in the picture (up to %d)"
+    override val genManage = "Manage"
+    override val genNoCharacters = "No characters yet. You can still just describe a picture."
+    override val genRequestLabel = "What should we draw?"
+    override val genTextPlaceholder = "e.g., Elsa and Anna building a snowman"
+    override val genTooManyCharactersTemplate = "Pick up to %d characters"
+    override val genNeedRequest = "Say something, type, or pick a character first"
+    override val genDifficultyLabel = "Line difficulty"
+    override val genButton = "Generate"
+    override val genUnderstanding = "Understanding…"
+    override val genNotUnderstood = "Didn't catch that. Please try again or type."
+    override val genHeardTemplate = "Heard: %s"
+    override val genHeardCharactersTemplate = " (characters: %s)"
+    override val genHeardHint = " Tap Generate if it looks right."
+    override val genDone = "Done!"
+    override val genFallbackNote = " (understanding model unavailable; used the text as is)"
+    override val genSaved = "Saved. Find it under Choose a Picture."
+    override val voiceStart = "Tap to Speak"
+    override val voiceStop = "Done"
+    override val voiceListening = "Listening… tap again when you are done"
+    override val voiceRecognizing = "Recognizing…"
+    override val voicePermissionDenied = "Microphone permission is needed for voice input"
+    override val voiceMicFailed = "Could not open the microphone"
+    override val voiceTooQuiet = "Didn't hear anything. Move closer and try again."
+    override val settingsUnderstandingModelLabel = "Speech & Text Understanding Model"
+    override val settingsUnderstandingModelDesc = "Turns speech or text into a picture description; shares the API key and base URL with image generation."
+    override val cdMic = "Voice input"
+
     override val aiStep1GenerateLine = "① Generating closed black-and-white line art…"
     override val aiStep2Sanitize = "② Local binarization, despeckling & gap-closing QC…"
     override val aiStep3Colorize = "③ Generating pixel-aligned colored reference…"
@@ -1335,6 +1479,51 @@ override val language = ResolvedLanguage.JA
         "つき", "とりのす", "タコ", "ペンギン", "おうかん", "にじ", "たいよう", "き", "かさ", "かざん", "くじら", "もっきん",
         "ヨーヨー", "しまうま",
     )
+
+    override val charsTitleTemplate = "キャラクター（%d）"
+    override val charsAdd = "キャラクターを追加"
+    override val charsEmpty = "キャラクターはまだありません。「キャラクターを追加」で画像を選び、名前を付けてください。"
+    override val charsNameTitle = "キャラクターの名前"
+    override val charsNamePlaceholder = "例：エルサ"
+    override val charsNameTaken = "その名前はすでに使われています"
+    override val charsNameBlank = "名前を入力してください"
+    override val charsRename = "名前を変更"
+    override val charsImporting = "取り込み中…"
+    override val charsImportFailedTemplate = "取り込みに失敗しました：%s"
+    override val charsImportedTemplate = "%d 件のキャラクターを取り込みました"
+    override val charsPickerUnavailable = "ファイル選択を開けませんでした"
+    override val pickTitle = "絵をえらぶ"
+    override val pickFilterAll = "すべて"
+    override val pickGenerateTitle = "新しい絵を作る"
+    override val pickGenerateSubtitle = "話すか入力して AI に描いてもらう"
+    override val pickEmptyFiltered = "このキャラクターの絵はまだありません"
+    override val genCharactersLabelTemplate = "絵に出すキャラクター（%d 人まで）"
+    override val genManage = "キャラクター管理"
+    override val genNoCharacters = "キャラクターはまだありません。描きたい内容だけでも作れます。"
+    override val genRequestLabel = "何を描く？"
+    override val genTextPlaceholder = "例：エルサとアナが雪だるまを作る"
+    override val genTooManyCharactersTemplate = "キャラクターは %d 人までです"
+    override val genNeedRequest = "話すか入力するか、キャラクターを選んでください"
+    override val genDifficultyLabel = "線の難しさ"
+    override val genButton = "生成する"
+    override val genUnderstanding = "内容を理解中…"
+    override val genNotUnderstood = "聞き取れませんでした。もう一度話すか入力してください"
+    override val genHeardTemplate = "聞き取り：%s"
+    override val genHeardCharactersTemplate = "（キャラクター：%s）"
+    override val genHeardHint = " よければ「生成する」をタップ"
+    override val genDone = "できました！"
+    override val genFallbackNote = "（理解モデルが使えないため、入力のまま生成しました）"
+    override val genSaved = "保存しました。「絵をえらぶ」から開けます"
+    override val voiceStart = "タップして話す"
+    override val voiceStop = "話し終わった"
+    override val voiceListening = "聞いています…終わったらもう一度タップ"
+    override val voiceRecognizing = "認識中…"
+    override val voicePermissionDenied = "音声入力にはマイクの許可が必要です"
+    override val voiceMicFailed = "マイクを開けませんでした"
+    override val voiceTooQuiet = "声が聞こえませんでした。近づいてもう一度話してください"
+    override val settingsUnderstandingModelLabel = "音声・文章の理解モデル"
+    override val settingsUnderstandingModelDesc = "音声や文章を絵の説明に整えます。画像生成と同じ API Key と Base URL を使います。"
+    override val cdMic = "音声入力"
 
     override val aiStep1GenerateLine = "① 白黒の閉じた線画を生成しています…"
     override val aiStep2Sanitize = "② ローカル二値化・ノイズ除去・線閉じ検査中…"

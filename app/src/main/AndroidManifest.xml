@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Spoken picture requests on the generate screen; asked for when the microphone button is first tapped. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Only needed for MediaStore export on Android 8/9; scoped storage is used on 10+. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"

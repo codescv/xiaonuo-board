@@ -33,15 +33,20 @@ object PromptInterpreter {
         selectedIds: List<String>,
         typedText: String,
     ): String = buildString {
-        appendLine("You help turn a child's coloring-page request into structured JSON for an image generator.")
+        appendLine("You turn a request for a children's coloring page into structured JSON for an illustrator.")
+        appendLine("The request may be in Chinese, English or Japanese and may come from a small child.")
         appendLine("Return ONLY a single JSON object with keys: transcript, title, subject, character_ids.")
-        appendLine("- transcript: what the user said (or the typed text) in the user's original language.")
-        appendLine("- title: a short, friendly, kid-safe title in the user's language (at most $MAX_TITLE_CHARS characters).")
-        appendLine("- subject: a concise English scene description for a children's coloring book page.")
-        appendLine("  Refer to matched characters ONLY by placeholders {C1}, {C2}, ... matching the order of character_ids.")
-        appendLine("  Do NOT include copyrighted character names or third-party IP names in subject.")
-        appendLine("- character_ids: array of matching character id strings from the library below (at most $MAX_CHARACTERS ids, no duplicates).")
+        appendLine("- transcript: the request exactly as said or typed, in its original language (\"\" if nothing intelligible).")
+        appendLine("- title: a short, friendly, kid-safe title in the request's language (at most $MAX_TITLE_CHARS characters).")
+        appendLine("- character_ids: array of library ids of the characters that appear in the picture (at most $MAX_CHARACTERS ids, no duplicates).")
+        appendLine("  Include every library character the request mentions by name; accept nicknames, translations between")
+        appendLine("  Chinese, English and Japanese, and near-homophones of the library names. Use only ids from the library below.")
         appendLine("  Always include every id listed under Pre-selected character ids when it exists in the library.")
+        appendLine("- subject: one or two English sentences that describe the picture for the illustrator.")
+        appendLine("  Refer to each character in character_ids ONLY by its placeholder: {C1} for the first id, {C2} for the second, and so on.")
+        appendLine("  The library names are private labels the illustrator does not know: never write them, or any other")
+        appendLine("  copyrighted character or brand name, in subject. Describe everything else in plain words.")
+        appendLine("  Use \"\" if the request is empty or unintelligible.")
         appendLine()
         appendLine("Available characters (id: name):")
         if (characters.isEmpty()) {
@@ -121,6 +126,25 @@ object PromptInterpreter {
             out = out.replace("{C$i}", "the character shown in reference image $i")
         }
         return out
+    }
+
+    /**
+     * Stand-in for [interpret] when the understanding model cannot be used (or there is nothing to
+     * interpret but the selected characters): the typed text becomes the subject as is.
+     */
+    fun fallback(typedText: String, characters: List<RefCharacter>, selectedIds: List<String>): InterpretedPrompt {
+        val known = characters.associateBy { it.id }
+        val ids = selectedIds.filter { it in known }.distinct().take(MAX_CHARACTERS)
+        val text = typedText.trim()
+        val placeholders = ids.indices.joinToString(" and ") { "{C${it + 1}}" }
+        val subject = when {
+            text.isNotEmpty() && ids.isEmpty() -> text
+            text.isNotEmpty() -> "$text Include $placeholders."
+            ids.isNotEmpty() -> "$placeholders smiling and waving hello" + if (ids.size > 1) " together." else "."
+            else -> ""
+        }
+        val title = text.ifEmpty { ids.mapNotNull { known[it]?.name }.joinToString(" ") }.take(MAX_TITLE_CHARS)
+        return InterpretedPrompt(transcript = text, title = title, subject = subject, characterIds = ids)
     }
 
     /** Synchronous understanding call; run on a background dispatcher. */

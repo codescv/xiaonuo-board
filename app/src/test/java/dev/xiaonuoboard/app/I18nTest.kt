@@ -153,6 +153,13 @@ class I18nTest {
             assertTrue(pack.updateApkDowngrade(10L, 11L).isNotBlank())
             assertTrue(pack.feedbackSubtitleConfigured("agent@example.com").contains("agent@example.com"))
             assertTrue(pack.feedbackSubjectPreview("xiaonuo-board: [v1.1.18] test").contains("xiaonuo-board: [v1.1.18] test"))
+            assertTrue(pack.charsTitle(3).contains("3"))
+            assertTrue(pack.charsImported(2).contains("2"))
+            assertTrue(pack.charsImportFailed("oops").contains("oops"))
+            assertTrue(pack.genCharactersLabel(4).contains("4"))
+            assertTrue(pack.genTooManyCharacters(4).contains("4"))
+            assertTrue(pack.genHeard("hello").contains("hello"))
+            assertTrue(pack.genHeardCharacters("Elsa").contains("Elsa"))
             assertTrue(OnyxEinkBridge.statusText(pack).contains("BOOX"))
         }
     }

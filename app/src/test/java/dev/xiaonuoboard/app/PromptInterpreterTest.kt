@@ -90,4 +90,37 @@ class PromptInterpreterTest {
             expanded,
         )
     }
+
+    @Test
+    fun instructionAsksForCrossLanguageNameMatchingAndHidesNames() {
+        val prompt = PromptInterpreter.instruction(library, emptyList(), "Elsa builds a snowman")
+        assertTrue(prompt.contains("nicknames"))
+        assertTrue(prompt.contains("near-homophones"))
+        assertTrue(prompt.contains("private labels"))
+        assertTrue(prompt.contains("{C1}"))
+    }
+
+    @Test
+    fun fallbackUsesTheTypedTextAndSelectedCharacters() {
+        val both = PromptInterpreter.fallback("  艾莎堆雪人  ", library, listOf("c1", "ghost", "c1", "c3"))
+        assertEquals("艾莎堆雪人", both.transcript)
+        assertEquals("艾莎堆雪人", both.title)
+        assertEquals(listOf("c1", "c3"), both.characterIds)
+        assertEquals("艾莎堆雪人 Include {C1} and {C2}.", both.subject)
+
+        val textOnly = PromptInterpreter.fallback("a red balloon", library, emptyList())
+        assertEquals("a red balloon", textOnly.subject)
+        assertTrue(textOnly.characterIds.isEmpty())
+
+        val charactersOnly = PromptInterpreter.fallback("   ", library, listOf("c2"))
+        assertEquals("{C1} smiling and waving hello.", charactersOnly.subject)
+        assertEquals("安娜", charactersOnly.title)
+        assertFalse(charactersOnly.isEmpty)
+
+        val capped = PromptInterpreter.fallback("", library, listOf("c1", "c2", "c3", "c4", "c5"))
+        assertEquals(listOf("c1", "c2", "c3", "c4"), capped.characterIds)
+        assertEquals("{C1} and {C2} and {C3} and {C4} smiling and waving hello together.", capped.subject)
+
+        assertTrue(PromptInterpreter.fallback("  ", library, emptyList()).isEmpty)
+    }
 }

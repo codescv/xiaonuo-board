@@ -104,4 +104,15 @@ class CharacterRepositoryTest {
         assertNotNull(reloaded.find(kept.id))
         assertNull(reloaded.find(orphaned.id))
     }
+
+    @Test
+    fun uniqueNameAppendsACounterWhenTaken() {
+        val repo = CharacterRepository(tmp.newFolder("chars_names"), clock = { 5_000L })
+        assertEquals("Elsa", repo.uniqueName("  Elsa "))
+        repo.addWith("Elsa") { it.writeBytes(byteArrayOf(1)) }
+        assertEquals("elsa 2", repo.uniqueName("elsa"))
+        repo.addWith("Elsa 2") { it.writeBytes(byteArrayOf(2)) }
+        assertEquals("Elsa 3", repo.uniqueName("Elsa"))
+        assertEquals("1", repo.uniqueName("   "))
+    }
 }

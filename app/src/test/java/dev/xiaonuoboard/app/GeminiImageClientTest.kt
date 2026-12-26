@@ -307,6 +307,10 @@ class GeminiImageClientTest {
         val withRef = PromptBuilder.scene("Two friends.", referenceCount = 2, PromptBuilder.Difficulty.STANDARD)
         assertTrue(withRef.contains("attached reference image(s)"))
         assertTrue(withRef.contains("20 to 40"))
+        assertTrue(withRef.contains("reference image 1 to 2"))
+        assertTrue(withRef.contains("closed contour"))
+        val oneRef = PromptBuilder.scene("One friend.", referenceCount = 1, PromptBuilder.Difficulty.EASY)
+        assertTrue(oneRef.contains("(reference image 1)"))
 
         assertEquals(PromptBuilder.COLORIZE, PromptBuilder.colorize(0))
         assertTrue(PromptBuilder.colorize(2).contains("EXACT character colors"))
