@@ -222,6 +222,28 @@ class PressureTest {
     }
 
     @Test
+    fun pressureInsensitiveStylusCommitsAConstantWidthStroke() {
+        val c = controller().apply { pressureSensitive = false }
+        assertTrue(c.strokeBegin(20f, 100f, PointerKind.STYLUS, 0.02f))
+        assertEquals(BrushSize.MEDIUM.radius, c.currentBrushRadius, 0f)
+        for (i in 1..24) {
+            c.strokeMove(20f + i * 10, 100f, if (i % 2 == 0) 1f else 0.02f)
+            assertEquals(BrushSize.MEDIUM.radius, c.currentBrushRadius, 0f)
+        }
+        c.strokeEnd()
+        // The whole stroke is one uniform band: every column between the caps has the same height.
+        fun columnHeight(x: Int) = (0 until 200).count { c.paint[it * 300 + x] != 0 }
+        val heights = (40..240 step 20).map { columnHeight(it) }
+        assertEquals("uniform band $heights", 1, heights.toSet().size)
+        assertEquals(BrushSize.MEDIUM.radius * 2f, heights.first().toFloat(), 1f)
+        // Turning it back on restores the pressure-modulated crayon for the next stroke.
+        c.pressureSensitive = true
+        c.strokeBegin(20f, 160f, PointerKind.STYLUS, 0.05f)
+        assertEquals(BrushSize.MEDIUM.radius * StrokePressure.multiplier(0.05f), c.currentBrushRadius, 1e-4f)
+        c.strokeEnd()
+    }
+
+    @Test
     fun routerForwardsPressureToTheController() {
         val c = controller()
         val router = InputRouter(c, object : InputRouter.Listener {})

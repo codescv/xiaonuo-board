@@ -50,6 +50,12 @@ class ColoringCanvasController(
     var stayInsideLines: Boolean = true
     /** 「仅笔作画(防误触)」: ignore finger/palm input for freehand tools. */
     var stylusOnly: Boolean = false
+    /**
+     * Pen pressure modulates the crayon width (see [StrokePressure]). The canvas turns this off
+     * while the BOOX firmware pen layer draws the live trace: that trace is a constant-width line,
+     * so a pressure-tapered commit would change the stroke's shape at the end-of-burst repaint.
+     */
+    var pressureSensitive: Boolean = true
 
     var onDirty: ((DirtyRect) -> Unit)? = null
     /** Fired after every committed user action (fill, stroke, undo, reset) → auto-save hook. */
@@ -94,8 +100,8 @@ class ColoringCanvasController(
         baseRadius = if (erasing) brushSize.radius * 1.5f else brushSize.radius
         // Only a pen drawing with the crayon is pressure-modulated: fingers / mice have no meaningful
         // pressure, and the eraser stays predictable (it also matches the constant-width hardware
-        // eraser trace on BOOX).
-        pressureEnabled = !erasing && kind == PointerKind.STYLUS
+        // eraser trace on BOOX). [pressureSensitive] turns it off for the crayon as well.
+        pressureEnabled = pressureSensitive && !erasing && kind == PointerKind.STYLUS
         smoothedMult = if (pressureEnabled && StrokePressure.isValid(pressure)) StrokePressure.multiplier(pressure) else StrokePressure.NEUTRAL
         pressureSeeded = pressureEnabled && StrokePressure.isValid(pressure)
         brush.radius = baseRadius * smoothedMult

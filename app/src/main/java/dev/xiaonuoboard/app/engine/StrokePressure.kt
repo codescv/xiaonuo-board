@@ -10,6 +10,10 @@ import kotlin.math.pow
  * reported as [NO_PRESSURE] and leaves the brush at its current width. Fingers, mice and the eraser
  * are never pressure-modulated (see [ColoringCanvasController.strokeBegin]).
  *
+ * Only used where the app itself draws the live stroke (BOOX SDK off / EPD-only, non-BOOX). While
+ * the BOOX firmware pen layer draws a constant-width live trace, the canvas turns pressure off
+ * ([ColoringCanvasController.pressureSensitive]) so the committed stroke keeps exactly that shape.
+ *
  * Kid-friendly curve calibrated to real BOOX Nova Air C Wacom EMR telemetry (where normal-to-firm
  * drawing reaches ~0.18–0.55 of the 4095 raw scale): `MIN + (MAX - MIN) · (p / FULL)^GAMMA` —
  * a light touch draws a crisp thin line (~0.35–0.50×), a typical press sits near the chosen

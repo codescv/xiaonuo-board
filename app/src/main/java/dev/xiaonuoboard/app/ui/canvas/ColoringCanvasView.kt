@@ -53,6 +53,8 @@ import kotlin.math.floor
  *       constant-width `STROKE_STYLE_PENCIL` mapped onto BOOX built-in Notes' proven vivid Kaleido
  *       hardware palette ([RawDrawingGeometry.hardwarePreviewColor]; eraser white) so every crayon
  *       renders immediately in bold, zero-latency real color even at light child pressure.
+ *     - The committed stroke is constant-width as well (pen pressure is ignored while TouchHelper
+ *       is available), so the end-of-burst repaint never changes a stroke's shape.
  *     - On Kaleido color E-Ink and Android ≤ 11 (where `HAND_WRITING_REPAINT_MODE` is silently
  *       swallowed while `PEN_DRAWING` freezes SurfaceFlinger), `PEN_DRAWING` stays continuously
  *       held across active strokes (2.5 s idle in free coloring / 1.2 s with Stay-Inside-Lines /
@@ -186,6 +188,10 @@ class ColoringCanvasView(
             }
 
             override fun onStrokeStart(kind: PointerKind, x: Float, y: Float, pressure: Float, time: Long) {
+                // Runs right before controller.strokeBegin. While the BOOX firmware pen layer draws
+                // the live trace (constant-width PENCIL), commit the same constant width, or the
+                // stroke would change shape at the end-of-burst repaint.
+                controller.pressureSensitive = !OnyxEinkBridge.isTouchHelperAvailable
                 stroking = true
                 activeStrokeIsPen = isPen(kind)
                 if (endPending) logStrokeEnd() // the stroke this one pre-empted (pen priority)
@@ -917,8 +923,9 @@ class ColoringCanvasView(
 
     /**
      * Hardware trace width in screen px: constant brush (eraser ×1.5) diameter at the current zoom.
-     * Uses constant-width `STROKE_STYLE_PENCIL` so light toddler strokes stay bold and visible
-     * (the committed crayon stroke in [controller] still applies full Wacom EMR pressure).
+     * Uses constant-width `STROKE_STYLE_PENCIL` so light toddler strokes stay bold and visible. The
+     * committed stroke has the same constant width ([ColoringCanvasController.pressureSensitive] is
+     * off while TouchHelper is available), so the end-of-burst repaint keeps the stroke's shape.
      */
     private fun rawStrokeWidthPx(tool: Tool, brush: BrushSize): Float =
         RawDrawingGeometry.traceWidthPx(brush.radius, tool == Tool.ERASER, viewScale, pressureSensitive = false)
