@@ -110,8 +110,4 @@ object KaleidoPalette {
         0xFF00AAFF.toInt(), // sky_blue
         0xFF9338BE.toInt(), // purple
     )
-
-    /** Keeps snapped reference colors in order, removes duplicates, and tops up to [count]. */
-    fun quickRow(snapped: List<Int>, count: Int = 6): List<Int> =
-        (snapped + DEFAULT_RECOMMENDED).distinct().take(count)
 }

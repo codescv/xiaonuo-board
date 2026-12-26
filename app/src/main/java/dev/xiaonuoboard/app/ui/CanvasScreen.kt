@@ -45,6 +45,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -144,7 +147,6 @@ fun CanvasScreen(
     var ghost by remember { mutableStateOf(settings.ghostUnderlay) }
     var pipExpanded by remember { mutableStateOf(false) }
     var pipCollapsed by remember { mutableStateOf(false) }
-    var showAllColors by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var sizePopup by remember { mutableStateOf(false) }
     var crayonBounds by remember { mutableStateOf<UiRect?>(null) }
@@ -162,7 +164,6 @@ fun CanvasScreen(
     var canvasView by remember { mutableStateOf<ColoringCanvasView?>(null) }
     // Window bounds of overlays drawn ON TOP of the canvas: the BOOX pen layer must not draw there
     // (and pen taps on them must reach Compose), so they are excluded from TouchHelper raw drawing.
-    var refButtonBounds by remember { mutableStateOf<UiRect?>(null) }
     var messageBounds by remember { mutableStateOf<UiRect?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -175,7 +176,7 @@ fun CanvasScreen(
     // through) with the requested waveform, and a 1-bit DU tag there re-drove committed color
     // strokes in black / white, so a stroke changed color as soon as another crayon was tapped.
     val chromeKey = listOf(
-        ghost, pipExpanded, pipCollapsed, showAllColors, confirmReset, message,
+        ghost, pipExpanded, pipCollapsed, confirmReset, message,
         sizePopup, tool, brush, color, zoomLabel,
     )
     var chromeMounted by remember(s) { mutableStateOf(false) }
@@ -425,96 +426,109 @@ fun CanvasScreen(
                 }
             }
         }
-        // ── Canvas (left, never occluded) + side-docked reference PiP (right) ──
+        // ── Canvas (left, never occluded) + right column: reference picture and all 16 crayons ──
         Box(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)
                 .onGloballyPositioned { canvasAreaBounds = it.boundsInWindow() },
         ) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AndroidView(
-                    // Before API 31 (BOOX Nova Air C runs Android 11 / API 30), SurfaceView
-                    // punches its hole with an unbounded canvas.drawColor(0, PorterDuff.Mode.CLEAR).
-                    // Compose's AndroidViewsHandler disables clipChildren, so without clipToBounds()
-                    // that CLEAR erases everything drawn earlier in the window (the top toolbar and
-                    // brush row). Mirrors androidx.media3.ui.compose.PlayerSurface.
-                    modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds(),
-                    factory = { ctx ->
-                        // Saved paint is already loaded into the controller's buffer.
-                        ColoringCanvasView(ctx, controller, s.lineOverlay).also { v ->
-                            v.refBitmap = s.ref
-                            v.ghostVisible = ghost
-                            v.onFilled = { container.sound.fill() }
-                            v.onZoomChanged = { zoom = it }
-                            // Re-queue (debounced) an auto-save that was deferred because it came due mid-stroke.
-                            v.onStrokeEnded = { if (saveDeferred.getAndSet(false)) saveTicks.value = saveTicks.value + 1 }
-                            v.setHostResumed(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-                            canvasView = v
-                        }
-                    },
-                    update = { v ->
-                        if (v.ghostVisible != ghost) v.ghostVisible = ghost
-                        // BOOX TouchHelper: armed for crayon / eraser only (never the bucket), and
-                        // suspended while the enlarged reference, reset confirmation, or size popup is up.
-                        v.syncToolState(tool, brush, color, suspendRaw = pipExpanded || confirmReset || sizePopup)
-                        v.setRawExcludeRectsInWindow(
-                            listOfNotNull(
-                                refButtonBounds?.takeIf { s.refThumb != null && pipCollapsed },
-                                messageBounds?.takeIf { message != null },
-                            ).map { it.toAndroidRect() },
-                        )
-                    },
-                )
-                if (s.refThumb != null && !pipCollapsed && !pipExpanded) {
-                    Column(
-                        Modifier
-                            .width(156.dp)
-                            .padding(top = 4.dp)
-                            .background(Eink.White, Eink.Shape)
-                            .border(Eink.Border, Eink.Ink, Eink.Shape)
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        RefImage(s.refThumb, Modifier.fillMaxWidth().aspectRatio(0.75f)) { fx, fy -> pickFromRef(fx, fy) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            EinkIconButton(Modifier.weight(1f), minHeight = 44.dp, onClick = { pipExpanded = true }) { tint ->
-                                KidIcons.Expand(tint)
+                // The canvas keeps one size: the right column is always there, and the enlarged
+                // reference covers only the canvas.
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    AndroidView(
+                        // Before API 31 (BOOX Nova Air C runs Android 11 / API 30), SurfaceView
+                        // punches its hole with an unbounded canvas.drawColor(0, PorterDuff.Mode.CLEAR).
+                        // Compose's AndroidViewsHandler disables clipChildren, so without clipToBounds()
+                        // that CLEAR erases everything drawn earlier in the window (the top toolbar).
+                        // Mirrors androidx.media3.ui.compose.PlayerSurface.
+                        modifier = Modifier.fillMaxSize().clipToBounds(),
+                        factory = { ctx ->
+                            // Saved paint is already loaded into the controller's buffer.
+                            ColoringCanvasView(ctx, controller, s.lineOverlay).also { v ->
+                                v.refBitmap = s.ref
+                                v.ghostVisible = ghost
+                                v.onFilled = { container.sound.fill() }
+                                v.onZoomChanged = { zoom = it }
+                                // Re-queue (debounced) an auto-save that was deferred because it came due mid-stroke.
+                                v.onStrokeEnded = { if (saveDeferred.getAndSet(false)) saveTicks.value = saveTicks.value + 1 }
+                                v.setHostResumed(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                                canvasView = v
                             }
-                            EinkIconButton(
-                                Modifier.weight(1f),
-                                selected = ghost,
-                                minHeight = 44.dp,
-                                onClick = {
-                                    ghost = !ghost
-                                    container.settings.update { it.copy(ghostUnderlay = ghost) }
-                                },
-                            ) { tint -> KidIcons.Eye(ghost, tint) }
-                            EinkIconButton(Modifier.weight(1f), minHeight = 44.dp, onClick = { pipCollapsed = true }) { tint ->
-                                KidIcons.Collapse(tint)
+                        },
+                        update = { v ->
+                            if (v.ghostVisible != ghost) v.ghostVisible = ghost
+                            // BOOX TouchHelper: armed for crayon / eraser only (never the bucket), and
+                            // suspended while the enlarged reference, reset confirmation, or size popup is up.
+                            v.syncToolState(tool, brush, color, suspendRaw = pipExpanded || confirmReset || sizePopup)
+                            v.setRawExcludeRectsInWindow(
+                                listOfNotNull(messageBounds?.takeIf { message != null }).map { it.toAndroidRect() },
+                            )
+                        },
+                    )
+                    if (s.refThumb != null && pipExpanded) {
+                        Column(
+                            Modifier.align(Alignment.Center).fillMaxWidth()
+                                .background(Eink.White, Eink.Shape).border(3.dp, Eink.Ink, Eink.Shape).padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(str.canvasRefExpandedTitle, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                                EinkButton(str.close, fontSize = 15) { pipExpanded = false }
+                            }
+                            RefImage(s.ref ?: s.refThumb, Modifier.fillMaxWidth().aspectRatio(0.75f)) { fx, fy ->
+                                pickFromRef(fx, fy); pipExpanded = false
                             }
                         }
                     }
                 }
-            }
-            if (s.refThumb != null && pipCollapsed) {
-                EinkIconButton(
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).onGloballyPositioned { refButtonBounds = it.boundsInWindow() },
-                    onClick = { pipCollapsed = false },
-                ) { tint ->
-                    KidIcons.RefPicture(tint)
-                }
-            }
-            if (s.refThumb != null && pipExpanded) {
                 Column(
-                    Modifier.align(Alignment.Center).fillMaxWidth(0.86f)
-                        .background(Eink.White, Eink.Shape).border(3.dp, Eink.Ink, Eink.Shape).padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.width(156.dp).fillMaxHeight().padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(str.canvasRefExpandedTitle, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                        EinkButton(str.close, fontSize = 15) { pipExpanded = false }
+                    if (s.refThumb != null) {
+                        if (pipCollapsed) {
+                            EinkIconButton(Modifier.fillMaxWidth(), onClick = { pipCollapsed = false }) { tint ->
+                                KidIcons.RefPicture(tint)
+                            }
+                        } else {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(Eink.White, Eink.Shape)
+                                    .border(Eink.Border, Eink.Ink, Eink.Shape)
+                                    .padding(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                RefImage(s.refThumb, Modifier.fillMaxWidth().aspectRatio(0.75f)) { fx, fy -> pickFromRef(fx, fy) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    EinkIconButton(Modifier.weight(1f), minHeight = 44.dp, onClick = { pipExpanded = true }) { tint ->
+                                        KidIcons.Expand(tint)
+                                    }
+                                    EinkIconButton(
+                                        Modifier.weight(1f),
+                                        selected = ghost,
+                                        minHeight = 44.dp,
+                                        onClick = {
+                                            ghost = !ghost
+                                            container.settings.update { it.copy(ghostUnderlay = ghost) }
+                                        },
+                                    ) { tint -> KidIcons.Eye(ghost, tint) }
+                                    EinkIconButton(Modifier.weight(1f), minHeight = 44.dp, onClick = { pipCollapsed = true }) { tint ->
+                                        KidIcons.Collapse(tint)
+                                    }
+                                }
+                            }
+                        }
                     }
-                    RefImage(s.ref ?: s.refThumb, Modifier.fillMaxWidth().aspectRatio(0.75f)) { fx, fy ->
-                        pickFromRef(fx, fy); pipExpanded = false
+                    // All 16 crayons, two per row, spread over the rest of the column.
+                    Column(Modifier.fillMaxWidth().weight(1f)) {
+                        KaleidoPalette.CRAYONS.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                pair.forEach { c ->
+                                    ColorDot(c.argb, selected = c.argb == color, modifier = Modifier.weight(1f)) { color = c.argb }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -562,25 +576,17 @@ fun CanvasScreen(
                 }
             }
         }
-        // ── Palette: Recommended 6 colors always visible; full 16-color tray collapsed by default ──
-        Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                EinkIconButton(
-                    Modifier.width(64.dp),
-                    selected = showAllColors,
-                    onClick = { showAllColors = !showAllColors },
-                ) { tint -> KidIcons.MoreColors(showAllColors, tint) }
-                val rec = s.recommended.take(6)
-                rec.forEach { c -> ColorDot(c, selected = c == color, modifier = Modifier.weight(1f)) { color = c } }
-                repeat(6 - rec.size) { Spacer(Modifier.weight(1f)) }
+        // ── Bottom row: the reference picture's own colors (all 16 crayons are in the right column) ──
+        if (s.recommended.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                s.recommended.forEach { c -> ColorDot(c, selected = c == color, modifier = Modifier.weight(1f)) { color = c } }
             }
-            if (showAllColors) {
-                KaleidoPalette.CRAYONS.chunked(8).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { c -> ColorDot(c.argb, selected = c.argb == color, modifier = Modifier.weight(1f)) { color = c.argb } }
-                    }
-                }
-            }
+        } else {
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
@@ -606,7 +612,19 @@ private fun RefImage(bmp: Bitmap, modifier: Modifier, onPick: (Float, Float) -> 
 /** Crayon dot: selected state = thick ink ring + raised (offset up), readable on E-Ink at a glance. */
 @Composable
 private fun ColorDot(argb: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(52.dp).einkClick(onClick = onClick), contentAlignment = Alignment.Center) {
+    val strings = LocalAppStrings.current
+    val name = KaleidoPalette.CRAYONS.firstOrNull { it.argb == argb }?.name(strings) ?: PaletteExtractor.toHex(argb)
+    val isSelected = selected
+    Box(
+        modifier
+            .height(52.dp)
+            .semantics {
+                contentDescription = name
+                this.selected = isSelected
+            }
+            .einkClick(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier
                 .offset(y = if (selected) (-4).dp else 0.dp)
@@ -637,6 +655,7 @@ private fun loadSession(container: AppContainer, pageId: String, artworkId: Stri
     paintBmp?.recycle()
     val controller = ColoringCanvasController(w, h, ink, paintPixels)
     val extracted = ref?.let { PaletteExtractor.extract(BitmapIO.pixels(it), count = 6, stride = 5) }.orEmpty()
-    val recommended = KaleidoPalette.quickRow(RawDrawingGeometry.snapToHardwarePalette(extracted.ifEmpty { page.palette }))
+    // Bottom row = the reference picture's own colors snapped onto the 16 crayons (no defaults mixed in).
+    val recommended = RawDrawingGeometry.snapToHardwarePalette(extracted.ifEmpty { page.palette })
     return CanvasSession(page, controller, overlay, ref, refThumb, recommended)
 }

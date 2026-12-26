@@ -84,16 +84,4 @@ class PaletteExtractorTest {
         assertEquals(6, KaleidoPalette.DEFAULT_RECOMMENDED.size)
         assertTrue(KaleidoPalette.DEFAULT_RECOMMENDED.all { it in RawDrawingGeometry.BOOX_HARDWARE_PALETTE })
     }
-
-    @Test
-    fun quickRowKeepsSnappedColorsFirstAndTopsUpToSix() {
-        val snapped = listOf(RawDrawingGeometry.HW_AQUA, RawDrawingGeometry.HW_GOLD_YELLOW, RawDrawingGeometry.HW_AQUA)
-        val row = KaleidoPalette.quickRow(snapped)
-        assertEquals(6, row.size)
-        assertEquals(6, row.toSet().size)
-        assertEquals(RawDrawingGeometry.HW_AQUA, row[0])
-        assertEquals(RawDrawingGeometry.HW_GOLD_YELLOW, row[1])
-        assertEquals(RawDrawingGeometry.HW_RED, row[2])
-        assertEquals(KaleidoPalette.DEFAULT_RECOMMENDED, KaleidoPalette.quickRow(emptyList()))
-    }
 }
