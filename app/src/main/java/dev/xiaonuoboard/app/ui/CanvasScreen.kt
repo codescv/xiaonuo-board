@@ -167,28 +167,27 @@ fun CanvasScreen(
     // Every piece of Compose chrome UI outside the SurfaceView canvas. While BOOX TouchHelper is
     // in PEN_DRAWING (2), SurfaceFlinger freezes standard Activity window updates; whenever chrome
     // changes, notify the canvas so it briefly pauses PEN_DRAWING, refreshes rootView, and resumes.
-    // Pure B&W selection border changes (tool/brush/color/toggles) use fast DU (~100 ms) so tapping
-    // a color swatch never triggers a colliding full-screen 500 ms GU waveform on top of the canvas's
-    // own partial GU commit; layout/overlay/tray changes use full-color NORMAL (GU).
-    val heavyChromeKey = listOf(ghost, pipExpanded, pipCollapsed, showAllColors, confirmReset, message)
-    val lightChromeKey = listOf(tool, brush, color, stayInside, stylusOnly, zoomLabel)
+    // The refresh is ALWAYS color-capable NORMAL (GU): with hardware acceleration the BOOX framework
+    // tags the WHOLE host view (the whole window, including the area the SurfaceView canvas shows
+    // through) with the requested waveform, and a 1-bit DU tag there re-drove committed color
+    // strokes in black / white, so a stroke changed color as soon as another crayon was tapped.
+    val chromeKey = listOf(
+        ghost, pipExpanded, pipCollapsed, showAllColors, confirmReset, message,
+        tool, brush, color, stayInside, stylusOnly, zoomLabel,
+    )
     var chromeMounted by remember(s) { mutableStateOf(false) }
-    var lastHeavyChromeKey by remember(s) { mutableStateOf(heavyChromeKey) }
-    LaunchedEffect(s, heavyChromeKey, lightChromeKey) {
+    LaunchedEffect(s, chromeKey) {
         if (!chromeMounted) {
             chromeMounted = true
-            lastHeavyChromeKey = heavyChromeKey
             OnyxEinkBridge.setViewDefaultMode(rootView, EinkMode.NORMAL)
             OnyxEinkBridge.refreshHostUi(rootView, EinkMode.NORMAL)
             return@LaunchedEffect
         }
-        val mode = if (heavyChromeKey != lastHeavyChromeKey) EinkMode.NORMAL else EinkMode.FAST
-        lastHeavyChromeKey = heavyChromeKey
         val view = canvasView
         if (view != null && !view.isReleased) {
-            view.notifyChromeUiChanged(rootView, mode)
+            view.notifyChromeUiChanged(rootView)
         } else {
-            OnyxEinkBridge.refreshHostUi(rootView, mode)
+            OnyxEinkBridge.refreshHostUi(rootView, EinkMode.NORMAL)
         }
     }
 

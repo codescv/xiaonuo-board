@@ -139,7 +139,6 @@ class ColoringCanvasView(
     private var lastFastBlitUptimeMs = 0L
     private var pendingArmRawAfterInteraction = false
     private var pendingChromeRefreshHost: View? = null
-    private var pendingChromeRefreshMode: EinkMode = EinkMode.NORMAL
     private val flushRefresh = Runnable { flushPendingRefresh() }
     private val armRawSurface = Runnable { armRawSurfaceNow() }
 
@@ -410,24 +409,23 @@ class ColoringCanvasView(
      * on [hostView] (top toolbar, brush row, PiP, bottom palette, toasts) post cleanly to the EPD,
      * then resumes hardware raw drawing after [OnyxEinkBridge.penResumeDelayMs].
      *
+     * The host refresh is always `NORMAL` (`GU`, 16 levels → color). Hardware-accelerated BOOX views
+     * tag their WHOLE bounds with the requested waveform (the framework ignores the dirty rect), so
+     * the host's tag also covers the screen area of this canvas. A 1-bit `DU` tag (used for color /
+     * tool taps from v1.1.16 on) re-drove the committed color strokes in black / white: a stroke
+     * changed color as soon as another crayon was tapped. BOOX Notes never tags its window with a
+     * 1-bit waveform while color ink is showing.
+     *
      * Deferred while a stroke or pinch/pan gesture is in flight so live strokes and zoom never stutter.
      * Never called during continuous canvas coloring — zero impact on handwriting speed.
      */
-    fun notifyChromeUiChanged(hostView: View, mode: EinkMode = EinkMode.NORMAL) {
+    fun notifyChromeUiChanged(hostView: View) {
         if (!initDone || !OnyxEinkBridge.isAvailable) return
         if (hwPreview || stroking || fingerVisual) {
-            pendingChromeRefreshMode = if (pendingChromeRefreshHost == null) {
-                mode
-            } else if (mode == EinkMode.NORMAL) {
-                EinkMode.NORMAL
-            } else {
-                pendingChromeRefreshMode
-            }
             pendingChromeRefreshHost = hostView
             return
         }
         pendingChromeRefreshHost = null
-        pendingChromeRefreshMode = EinkMode.FAST
         val hadBurst = !penBurst.isEmpty
         val wasLive = raw.isOpen && raw.isEnabled && raw.isRenderEnabled
         if (wasLive) {
@@ -436,16 +434,12 @@ class ColoringCanvasView(
         if (hadBurst && surfaceValid && !paintLayer.isReleased) {
             flushPenBurst()
         }
-        OnyxEinkBridge.refreshHostUi(hostView, mode)
+        OnyxEinkBridge.refreshHostUi(hostView, EinkMode.NORMAL)
         OnyxEinkBridge.enablePost(this, 1)
-        val resumeMs = RawDrawingController.chromeResumeDelayMs(
-            fastChrome = mode == EinkMode.FAST,
-            wasLive = wasLive,
-            hadBurst = hadBurst,
-            defaultResumeMs = OnyxEinkBridge.penResumeDelayMs,
-        )
+        // A GU waveform is now in flight: always wait the full settle time before PEN_DRAWING resumes.
+        val resumeMs = OnyxEinkBridge.penResumeDelayMs
         DiagLog.log(DiagLog.DRAW) {
-            "chromeRefresh mode=${mode.name} wasLive=$wasLive hadBurst=$hadBurst resumeMs=$resumeMs rawOpen=${raw.isOpen}"
+            "chromeRefresh mode=NORMAL wasLive=$wasLive hadBurst=$hadBurst resumeMs=$resumeMs rawOpen=${raw.isOpen}"
         }
         if (raw.isOpen && raw.isEnabled && !raw.isRenderEnabled) {
             raw.schedulePenLayerResume(resumeMs)
@@ -469,7 +463,7 @@ class ColoringCanvasView(
     private fun flushPendingChromeRefresh() {
         val host = pendingChromeRefreshHost ?: return
         if (hwPreview || stroking || fingerVisual) return
-        notifyChromeUiChanged(host, pendingChromeRefreshMode)
+        notifyChromeUiChanged(host)
     }
 
     fun clearGhosting(hostView: View? = null) {
