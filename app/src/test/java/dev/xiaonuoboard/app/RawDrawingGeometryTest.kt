@@ -6,6 +6,7 @@ import dev.xiaonuoboard.app.engine.BrushSize
 import dev.xiaonuoboard.app.engine.DirtyRect
 import dev.xiaonuoboard.app.engine.KaleidoPalette
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -156,5 +157,25 @@ class RawDrawingGeometryTest {
         for (c in RawDrawingGeometry.BOOX_HARDWARE_PALETTE) {
             assertEquals("must be fully opaque", 0xFF, (c ushr 24) and 0xFF)
         }
+    }
+
+    @Test
+    fun interiorRawMissCandidateFiltersBezelEdgesAndShortTaps() {
+        val w = 1382
+        val h = 1515
+        // Real interior stroke → valid TouchHelper health probe.
+        assertTrue(RawDrawingGeometry.isInteriorRawMissCandidate(600f, 700f, w, h, travelPx = 80f))
+        assertTrue(RawDrawingGeometry.isInteriorRawMissCandidate(48f, 48f, w, h, travelPx = 24f))
+        // Short tap / hover bounce (< 24px) → ignored.
+        assertFalse(RawDrawingGeometry.isInteriorRawMissCandidate(600f, 700f, w, h, travelPx = 0f))
+        assertFalse(RawDrawingGeometry.isInteriorRawMissCandidate(600f, 700f, w, h, travelPx = 23.9f))
+        // Left / right BOOX SideSlideInputConsumer bezel zones (< 48px) → ignored even with long drag.
+        assertFalse(RawDrawingGeometry.isInteriorRawMissCandidate(15f, 700f, w, h, travelPx = 200f))
+        assertFalse(RawDrawingGeometry.isInteriorRawMissCandidate(w - 20f, 700f, w, h, travelPx = 200f))
+        // Top / bottom edges (< 48px) → ignored.
+        assertFalse(RawDrawingGeometry.isInteriorRawMissCandidate(600f, 12f, w, h, travelPx = 200f))
+        assertFalse(RawDrawingGeometry.isInteriorRawMissCandidate(600f, h - 10f, w, h, travelPx = 200f))
+        // Zero-sized view → ignored.
+        assertFalse(RawDrawingGeometry.isInteriorRawMissCandidate(100f, 100f, 0, h, travelPx = 100f))
     }
 }

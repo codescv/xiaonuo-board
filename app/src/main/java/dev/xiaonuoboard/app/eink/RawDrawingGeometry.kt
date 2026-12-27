@@ -133,6 +133,30 @@ object RawDrawingGeometry {
     }
 
     const val ERASER_SCALE = 1.5f
+    /** Margin inside view edges (clears BOOX's 38 px side-slide gesture zones) for TouchHelper miss detection. */
+    const val RAW_MISS_EDGE_MARGIN_PX = 48f
+    /** Minimum stylus drag distance before a suppressed MotionEvent without raw callbacks counts as a miss. */
+    const val RAW_MISS_MIN_TRAVEL_PX = 24f
+
+    /**
+     * Whether a suppressed stylus MotionEvent is a valid TouchHelper-health probe: started safely
+     * inside the view away from BOOX edge gesture strips and dragged far enough to be a real stroke
+     * (not a quick tap, hover bounce, or bezel touch).
+     */
+    fun isInteriorRawMissCandidate(
+        downX: Float,
+        downY: Float,
+        viewW: Int,
+        viewH: Int,
+        travelPx: Float,
+        edgeMarginPx: Float = RAW_MISS_EDGE_MARGIN_PX,
+        minTravelPx: Float = RAW_MISS_MIN_TRAVEL_PX,
+    ): Boolean {
+        if (viewW <= 0 || viewH <= 0 || travelPx < minTravelPx) return false
+        val mx = minOf(edgeMarginPx, viewW * 0.1f)
+        val my = minOf(edgeMarginPx, viewH * 0.1f)
+        return downX >= mx && downX <= viewW - mx && downY >= my && downY <= viewH - my
+    }
 
     /** Complete 16-color BOOX built-in Notes native hardware palette (verified on Nova Air C). */
     const val HW_BLACK = 0xFF000000.toInt()

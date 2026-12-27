@@ -100,6 +100,8 @@ class RawDrawingController(
     private val sink: RawStrokeSink,
     private val scheduler: UiScheduler,
     private val onFailure: (String) -> Unit = {},
+    /** Invoked the first time this controller receives a real raw pen stroke from the backend. */
+    private val onRawVerified: () -> Unit = {},
     /** The pen burst is over (or must end now): repaint its strokes onto the surface in real color. */
     private val onPenUpFlush: () -> Unit = {},
     /** Delay before re-enabling the hardware pen layer after a structural `hidePenLayer()` refresh (500ms color / 150ms mono). */
@@ -152,6 +154,7 @@ class RawDrawingController(
     private var rawSeenInMotionPen = false
     var consecutiveMisses = 0
         private set
+    private var reopenAttempted = false
     /** TouchHelper has delivered at least one raw stroke since this controller was created. */
     var rawEverDelivered = false
         private set
@@ -227,6 +230,8 @@ class RawDrawingController(
     fun release() {
         DiagLog.log(DiagLog.RAW, "release")
         released = true
+        consecutiveMisses = 0
+        reopenAttempted = false
         update()
         backend = null
     }
@@ -362,8 +367,11 @@ class RawDrawingController(
         // unclipped firmware traces while the canvas runs software preview. Cancel any pending resume
         // so render stays off for this single stroke, and schedule resume cleanly after pen-up.
         if (!isRenderEnabled) scheduler.cancel(resumeRender)
+        val firstRaw = !rawEverDelivered
         rawEverDelivered = true
         consecutiveMisses = 0
+        reopenAttempted = false
+        if (firstRaw) onRawVerified()
         isRawStrokeActive = true
         movesInStroke = 0
         if (penStrokeOpen) rawSeenInPenStroke = true
@@ -417,11 +425,8 @@ class RawDrawingController(
         if (cancelled || !isEnabled) return
         if (rawSeenInPenStroke || rawEverDelivered) {
             consecutiveMisses = 0
-        } else if (++consecutiveMisses >= MAX_MISSES) {
-            DiagLog.log(DiagLog.RAW, "$MAX_MISSES-miss fallback: pen strokes arrive only as MotionEvents")
-            fail(AppI18n.strings().booxTouchHelperMissedStrokes(MAX_MISSES))
         } else {
-            DiagLog.log(DiagLog.RAW) { "miss $consecutiveMisses/$MAX_MISSES (MotionEvent-only pen stroke)" }
+            recordMissedStroke("MotionEvent-only pen stroke")
         }
     }
 
@@ -430,7 +435,7 @@ class RawDrawingController(
      * self-healing fallback still triggers if TouchHelper never delivers any raw events.
      * No-op once [rawEverDelivered] is true.
      */
-    fun onMotionPenObserved(down: Boolean, cancelled: Boolean = false) {
+    fun onMotionPenObserved(down: Boolean, cancelled: Boolean = false, detail: String? = null) {
         if (down) {
             if (!isEnabled || rawEverDelivered) return
             motionPenOpen = true
@@ -442,12 +447,32 @@ class RawDrawingController(
         if (cancelled || !isEnabled) return
         if (rawSeenInMotionPen || rawEverDelivered) {
             consecutiveMisses = 0
-        } else if (++consecutiveMisses >= MAX_MISSES) {
-            DiagLog.log(DiagLog.RAW, "$MAX_MISSES-miss fallback: suppressed stylus MotionEvents saw no raw callbacks")
-            fail(AppI18n.strings().booxTouchHelperMissedStrokes(MAX_MISSES))
         } else {
-            DiagLog.log(DiagLog.RAW) { "miss $consecutiveMisses/$MAX_MISSES (suppressed stylus MotionEvent, no raw callback)" }
+            recordMissedStroke("suppressed stylus MotionEvent, no raw callback", detail)
         }
+    }
+
+    private fun recordMissedStroke(sourceLabel: String, detail: String? = null) {
+        val suffix = if (detail.isNullOrEmpty()) "" else " $detail"
+        if (++consecutiveMisses >= MAX_MISSES) {
+            DiagLog.log(DiagLog.RAW, "$MAX_MISSES-miss fallback: $sourceLabel$suffix")
+            fail(AppI18n.strings().booxTouchHelperMissedStrokes(MAX_MISSES))
+        } else if (consecutiveMisses == REOPEN_AT_MISS && !reopenAttempted && isOpen) {
+            reopenAttempted = true
+            DiagLog.log(DiagLog.RAW) {
+                "miss $consecutiveMisses/$MAX_MISSES ($sourceLabel$suffix) → reopening TouchHelper"
+            }
+            reopenBackend()
+        } else {
+            DiagLog.log(DiagLog.RAW) { "miss $consecutiveMisses/$MAX_MISSES ($sourceLabel$suffix)" }
+        }
+    }
+
+    /** Closes and reopens TouchHelper once to self-heal a transient wedged reader session. */
+    private fun reopenBackend() {
+        if (!isOpen || released || isFailed) return
+        closeBackend()
+        update()
     }
 
     /**
@@ -523,6 +548,7 @@ class RawDrawingController(
     }
 
     companion object {
+        const val REOPEN_AT_MISS = 2
         const val MAX_MISSES = 3
         /** Kaleido color E-Ink settle time (`NoteConstant.COLOR_DEVICE_PEN_RESUME_DELAY_TIME_MS`). */
         const val COLOR_RESUME_DELAY_MS = 500L

@@ -336,9 +336,6 @@ fun CanvasScreen(
             }
             canvasView?.release()
             canvasView = null
-            if (mode == CanvasMode.DRAWING) {
-                OnyxEinkBridge.setSdkMode(BooxSdkMode.OFF)
-            }
             // Session bitmaps are freed only after every in-flight save / export (which composite
             // lineOverlay) has finished.
             container.appScope.launch {

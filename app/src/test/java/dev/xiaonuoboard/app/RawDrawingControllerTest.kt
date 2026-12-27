@@ -94,6 +94,7 @@ class RawDrawingControllerTest {
         val scheduler = FakeScheduler()
         var factoryCalls = 0
         var failure: String? = null
+        var verifiedCalls = 0
         var flushes = 0
         /** What a structural flush does (legacy hide + resume); zero-pause SurfaceView bursts leave this false. */
         var flushLikeCanvas = false
@@ -104,6 +105,7 @@ class RawDrawingControllerTest {
             sink = sink,
             scheduler = scheduler,
             onFailure = { failure = it },
+            onRawVerified = { verifiedCalls++ },
             onPenUpFlush = {
                 flushes++
                 if (flushLikeCanvas) {
@@ -990,5 +992,46 @@ class RawDrawingControllerTest {
         r.c.schedulePenUpFlush(RawDrawingController.COLOR_BURST_IDLE_FLUSH_MS)
         assertEquals(listOf(RawDrawingController.COLOR_BURST_IDLE_FLUSH_MS), r.scheduler.delays)
         assertTrue(r.c.isPenUpFlushPending)
+    }
+
+    @Test
+    fun secondConsecutiveMissReopensTouchHelperAndRecoversWithoutFallback() {
+        val r = Rig().armed()
+        assertEquals(1, r.backend.opens)
+
+        // Miss 1: stays open, no reopen yet.
+        r.c.onMotionPenObserved(down = true)
+        r.c.onMotionPenObserved(down = false, cancelled = false, detail = "down=(500,500) travel=80px")
+        assertEquals(1, r.backend.opens)
+        assertEquals(1, r.c.consecutiveMisses)
+        assertNull(r.failure)
+
+        // Miss 2 (REOPEN_AT_MISS): closes & reopens TouchHelper once to self-heal a wedged session.
+        r.c.onMotionPenObserved(down = true)
+        r.c.onMotionPenObserved(down = false, cancelled = false, detail = "down=(520,520) travel=90px")
+        assertEquals("reopened once at miss 2", 2, r.backend.opens)
+        assertTrue(r.c.isOpen)
+        assertTrue(r.c.isEnabled)
+        assertFalse(r.c.isFailed)
+        assertNull(r.failure)
+
+        // Stroke 3 after reopen delivers raw events → recovered & verified, zero fallback!
+        r.c.onMotionPenObserved(down = true)
+        r.stroke(500f, 500f)
+        r.c.onMotionPenObserved(down = false, cancelled = false)
+        assertEquals(0, r.c.consecutiveMisses)
+        assertEquals(1, r.verifiedCalls)
+        assertTrue(r.c.rawEverDelivered)
+        assertNull(r.failure)
+        assertFalse(r.c.isFailed)
+    }
+
+    @Test
+    fun onRawVerifiedFiresExactlyOncePerController() {
+        val r = Rig().armed()
+        assertEquals(0, r.verifiedCalls)
+        r.stroke(100f, 100f)
+        r.stroke(120f, 120f)
+        assertEquals(1, r.verifiedCalls)
     }
 }

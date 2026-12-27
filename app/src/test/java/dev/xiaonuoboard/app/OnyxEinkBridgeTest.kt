@@ -95,6 +95,7 @@ class OnyxEinkBridgeTest {
         OnyxEinkBridge.clearGhosting(v)
         assertEquals("each refresh falls back to exactly one invalidate()", 5, v.invalidates)
         OnyxEinkBridge.reportRawDrawingFailure("test")
+        OnyxEinkBridge.resetRawDrawingStateForTest()
         assertFalse("Onyx classes were touched off BOOX", OnyxEinkBridge.sdkTouched)
     }
 
@@ -151,5 +152,36 @@ class OnyxEinkBridgeTest {
         assertTrue(OnyxEinkBridge.useZeroPauseHandwritingRepaint(sdkInt = 31, isColor = false, hwRepaintMode = 17))
         assertTrue(OnyxEinkBridge.useZeroPauseHandwritingRepaint(sdkInt = 34, isColor = false, hwRepaintMode = 17))
         assertFalse("pure gate never touches Onyx SDK", OnyxEinkBridge.sdkTouched)
+    }
+
+    @Test
+    fun verifiedTouchHelperNeverPermanentlyLatchesTransientCanvasFailures() {
+        OnyxEinkBridge.resetRawDrawingStateForTest()
+        try {
+            assertTrue(OnyxEinkBridge.shouldLatchRawDrawingFailure(alreadyVerified = false, permanent = true))
+            assertFalse(OnyxEinkBridge.shouldLatchRawDrawingFailure(alreadyVerified = true, permanent = true))
+            assertFalse(OnyxEinkBridge.shouldLatchRawDrawingFailure(alreadyVerified = false, permanent = false))
+
+            // Once raw drawing succeeded earlier in this process, a transient miss on a later
+            // canvas must NOT latch rawDrawingFailure globally and disable future canvases.
+            assertFalse(OnyxEinkBridge.isRawDrawingVerified)
+            OnyxEinkBridge.reportRawDrawingVerified()
+            assertTrue(OnyxEinkBridge.isRawDrawingVerified)
+            assertTrue(OnyxEinkBridge.diagSummary().contains("rawVerified=true"))
+
+            OnyxEinkBridge.reportRawDrawingFailure("TouchHelper 连续 3 笔未回传笔迹")
+            assertEquals(null, OnyxEinkBridge.failureReason)
+            assertTrue(OnyxEinkBridge.diagSummary().contains("rawDrawingFailure=-"))
+
+            // Before verification, a permanent failure still latches so broken devices degrade cleanly.
+            OnyxEinkBridge.resetRawDrawingStateForTest()
+            assertFalse(OnyxEinkBridge.isRawDrawingVerified)
+            OnyxEinkBridge.reportRawDrawingFailure("open failed")
+            assertEquals("open failed", OnyxEinkBridge.failureReason)
+            assertTrue(OnyxEinkBridge.diagSummary().contains("rawDrawingFailure=open failed"))
+            assertFalse("raw state helpers never touch Onyx SDK", OnyxEinkBridge.sdkTouched)
+        } finally {
+            OnyxEinkBridge.resetRawDrawingStateForTest()
+        }
     }
 }

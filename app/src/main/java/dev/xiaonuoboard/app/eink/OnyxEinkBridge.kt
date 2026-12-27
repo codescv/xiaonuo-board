@@ -101,6 +101,7 @@ object OnyxEinkBridge {
     @Volatile private var deviceInfo: String? = null
     @Volatile private var failure: String? = null
     @Volatile private var rawDrawingFailure: String? = null
+    @Volatile private var rawDrawingVerified = false
     @Volatile private var maxPressure: Float = 0f
     @Volatile private var inFastStroke = false
 
@@ -236,8 +237,16 @@ object OnyxEinkBridge {
         append(" drawHwBitmap=").append(hasDrawHandwritingBitmap)
         append(" maxTouchPressure=").append(maxPressure).append('\n')
         append("  initFailure=").append(failure ?: "-")
+        append(" rawVerified=").append(rawDrawingVerified)
         append(" rawDrawingFailure=").append(rawDrawingFailure ?: "-")
     }
+
+    /** True once TouchHelper has delivered at least one raw stroke in this process. */
+    val isRawDrawingVerified: Boolean get() = rawDrawingVerified
+
+    /** Pure policy (unit-tested): once TouchHelper is proven working on this device, never brick later canvases. */
+    internal fun shouldLatchRawDrawingFailure(alreadyVerified: Boolean, permanent: Boolean): Boolean =
+        permanent && !alreadyVerified
 
     /** True when running on BOOX hardware with a working EPD controller and SDK not disabled by user. */
     val isAvailable: Boolean get() = sdkMode != BooxSdkMode.OFF && isBooxDevice && epdReady
@@ -280,13 +289,41 @@ object OnyxEinkBridge {
     /** Diagnostic line (device class detected by the SDK). */
     val deviceDetail: String? get() = deviceInfo
 
-    /** Called when TouchHelper misbehaves at runtime: later canvases use the standard pen path. */
-    fun reportRawDrawingFailure(reason: String) {
+    /** Records that TouchHelper successfully delivered raw strokes on this device in this process. */
+    fun reportRawDrawingVerified() {
+        if (!rawDrawingVerified) {
+            rawDrawingVerified = true
+            rawDrawingFailure = null
+            DiagLog.log(DiagLog.ONYX, "raw drawing verified working on this device")
+        }
+    }
+
+    /**
+     * Called when TouchHelper misbehaves at runtime. If TouchHelper has already proven working in
+     * this process ([isRawDrawingVerified]), the failure stays scoped to the current canvas so
+     * later Writing/Drawing canvases still get hardware direct writing instead of permanently
+     * degrading until app restart.
+     */
+    fun reportRawDrawingFailure(reason: String, permanent: Boolean = true) {
+        if (!shouldLatchRawDrawingFailure(rawDrawingVerified, permanent)) {
+            Log.w(TAG, "TouchHelper transient failure on one canvas (kept enabled for later canvases): $reason")
+            DiagLog.log(
+                DiagLog.ONYX,
+                "transient raw drawing failure on one canvas (kept enabled; verified=$rawDrawingVerified): $reason",
+            )
+            return
+        }
         if (rawDrawingFailure == null) {
             rawDrawingFailure = reason
             Log.w(TAG, "TouchHelper raw drawing disabled: $reason")
             DiagLog.log(DiagLog.ONYX, "raw drawing disabled for later canvases: $reason")
         }
+    }
+
+    /** Test hook: restores mutable raw-drawing verification/failure flags between JVM unit tests. */
+    internal fun resetRawDrawingStateForTest() {
+        rawDrawingVerified = false
+        rawDrawingFailure = null
     }
 
     private inline fun onyx(name: String, block: () -> Unit): Boolean {

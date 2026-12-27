@@ -292,7 +292,6 @@ fun WritingCanvasScreen(
             }
             canvasView?.release()
             canvasView = null
-            OnyxEinkBridge.setSdkMode(BooxSdkMode.OFF)
             container.appScope.launch {
                 ioJobs.joinAll()
                 s.recycle()

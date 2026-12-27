@@ -38,6 +38,7 @@ import dev.xiaonuoboard.app.engine.StrokePressure
 import dev.xiaonuoboard.app.engine.Tool
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 /**
  * Dedicated `SurfaceView` coloring canvas. Composites (bottom→top): white paper → optional 20%
@@ -154,6 +155,10 @@ class ColoringCanvasView(
     private var fingerVisual = false
     private var fingerTransformed = false
     private var lastRawStrokeEndUptime = Long.MIN_VALUE
+    private var observedStylusPointerId = MotionEvent.INVALID_POINTER_ID
+    private var observedStylusDownX = 0f
+    private var observedStylusDownY = 0f
+    private var observedStylusMaxDistSq = 0f
 
     /** Raw BOOX pen pressure → [0, 1] (self-corrects a wrong reported maximum). */
     private val rawPressure = RawPressureNormalizer(OnyxEinkBridge.maxTouchPressure)
@@ -351,6 +356,7 @@ class ColoringCanvasView(
             override fun cancel(task: Runnable) { removeCallbacks(task) }
         },
         onFailure = { reason -> OnyxEinkBridge.reportRawDrawingFailure(reason) },
+        onRawVerified = { OnyxEinkBridge.reportRawDrawingVerified() },
         // End of a pen burst (500 ms idle, tool/color/brush change, raw off, finger gesture, failure):
         // commits the real Kaleido color & crisp outlines onto the SurfaceView.
         onPenUpFlush = { flushPenBurst() },
@@ -744,6 +750,7 @@ class ColoringCanvasView(
         activeStrokeIsPen = false
         strokeDirty = DirtyRect.EMPTY
         trace.reset()
+        observedStylusPointerId = MotionEvent.INVALID_POINTER_ID
     }
 
     private fun clearPendingRefresh() {
@@ -1246,6 +1253,59 @@ class ColoringCanvasView(
         else -> if (e.isFromSource(InputDevice.SOURCE_STYLUS)) PointerKind.STYLUS else PointerKind.UNKNOWN
     }
 
+    private fun startObservedStylusMotion(e: MotionEvent, index: Int) {
+        if (raw.rawEverDelivered) return
+        observedStylusPointerId = e.getPointerId(index)
+        observedStylusDownX = e.getX(index)
+        observedStylusDownY = e.getY(index)
+        observedStylusMaxDistSq = 0f
+        raw.onMotionPenObserved(down = true)
+    }
+
+    private fun trackObservedStylusMotion(e: MotionEvent) {
+        val id = observedStylusPointerId
+        if (id == MotionEvent.INVALID_POINTER_ID || raw.rawEverDelivered) return
+        val idx = e.findPointerIndex(id)
+        if (idx < 0) return
+        val dx = e.getX(idx) - observedStylusDownX
+        val dy = e.getY(idx) - observedStylusDownY
+        val distSq = dx * dx + dy * dy
+        if (distSq > observedStylusMaxDistSq) observedStylusMaxDistSq = distSq
+    }
+
+    private fun finishObservedStylusMotion(e: MotionEvent, index: Int) {
+        val id = observedStylusPointerId
+        if (id == MotionEvent.INVALID_POINTER_ID) return
+        if (e.getPointerId(index) != id) return
+        observedStylusPointerId = MotionEvent.INVALID_POINTER_ID
+        if (raw.rawEverDelivered) {
+            raw.onMotionPenObserved(down = false, cancelled = true)
+            return
+        }
+        val dx = e.getX(index) - observedStylusDownX
+        val dy = e.getY(index) - observedStylusDownY
+        val distSq = maxOf(observedStylusMaxDistSq, dx * dx + dy * dy)
+        val travelPx = sqrt(distSq)
+        val eligible = RawDrawingGeometry.isInteriorRawMissCandidate(
+            downX = observedStylusDownX,
+            downY = observedStylusDownY,
+            viewW = effectiveWidth(),
+            viewH = effectiveHeight(),
+            travelPx = travelPx,
+        )
+        val detail = if (eligible) {
+            "down=(${observedStylusDownX.toInt()},${observedStylusDownY.toInt()}) travel=${travelPx.toInt()}px"
+        } else {
+            null
+        }
+        raw.onMotionPenObserved(down = false, cancelled = !eligible, detail = detail)
+    }
+
+    private fun cancelObservedStylusMotion() {
+        observedStylusPointerId = MotionEvent.INVALID_POINTER_ID
+        raw.onMotionPenObserved(down = false, cancelled = true)
+    }
+
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         // While BOOX TouchHelper raw drawing is armed, suppress stylus MotionEvents before they
         // reach InputRouter or requestUnbufferedDispatch (eliminating the duplicate 240Hz race).
@@ -1255,27 +1315,34 @@ class ColoringCanvasView(
             parent?.requestDisallowInterceptTouchEvent(true)
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (isStylusPointer(e, e.actionIndex)) raw.onMotionPenObserved(down = true)
+                    if (isStylusPointer(e, e.actionIndex)) startObservedStylusMotion(e, e.actionIndex)
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     router.cancelAllExcept(RAW_POINTER_ID)
                     endFingerVisual()
-                    if (isStylusPointer(e, e.actionIndex)) raw.onMotionPenObserved(down = true)
+                    if (isStylusPointer(e, e.actionIndex)) startObservedStylusMotion(e, e.actionIndex)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    trackObservedStylusMotion(e)
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
                     if (isStylusPointer(e, e.actionIndex)) {
-                        raw.onMotionPenObserved(down = false, cancelled = false)
+                        finishObservedStylusMotion(e, e.actionIndex)
                     } else {
                         router.cancelPointer(e.getPointerId(e.actionIndex))
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (isStylusPointer(e, e.actionIndex)) raw.onMotionPenObserved(down = false, cancelled = false)
+                    if (isStylusPointer(e, e.actionIndex)) {
+                        finishObservedStylusMotion(e, e.actionIndex)
+                    } else {
+                        cancelObservedStylusMotion()
+                    }
                     router.cancelAllExcept(RAW_POINTER_ID)
                     endFingerVisual()
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    raw.onMotionPenObserved(down = false, cancelled = true)
+                    cancelObservedStylusMotion()
                     router.cancelAllExcept(RAW_POINTER_ID)
                     endFingerVisual()
                 }

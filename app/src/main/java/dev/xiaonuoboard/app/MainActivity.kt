@@ -152,7 +152,7 @@ fun XiaonuoApp(container: AppContainer) {
         Screen.Home -> "home:${homeTab.name}"
         else -> screen
     }
-    LaunchedEffect(screenKey) {
+    LaunchedEffect(screenKey, desiredSdkMode) {
         OnyxEinkBridge.setSdkMode(desiredSdkMode)
         OnyxEinkBridge.enablePostGlobal(1)
         OnyxEinkBridge.enablePost(view, 1)
