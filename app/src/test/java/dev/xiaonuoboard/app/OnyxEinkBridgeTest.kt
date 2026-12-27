@@ -53,6 +53,8 @@ class OnyxEinkBridgeTest {
 
         val v = CountingView()
         assertFalse(OnyxEinkBridge.setViewDefaultMode(v, EinkMode.REGAL))
+        assertFalse(OnyxEinkBridge.clearAppScopeUpdate(refresh = false))
+        assertFalse(OnyxEinkBridge.clearAppScopeUpdate(refresh = true))
         assertFalse(OnyxEinkBridge.enablePost(v, 1))
         assertFalse(OnyxEinkBridge.enablePostGlobal(1))
         assertFalse(OnyxEinkBridge.resetViewUpdateMode(v))
@@ -129,6 +131,7 @@ class OnyxEinkBridgeTest {
                 assertTrue(OnyxEinkBridge.diagSummary().contains("sdkMode=${mode.name}"))
                 assertFalse(OnyxEinkBridge.isAvailable)
                 assertFalse(OnyxEinkBridge.isTouchHelperAvailable)
+                assertFalse(OnyxEinkBridge.clearAppScopeUpdate(refresh = false))
             }
             assertFalse("Onyx classes were touched off BOOX", OnyxEinkBridge.sdkTouched)
         } finally {

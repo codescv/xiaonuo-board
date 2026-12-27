@@ -387,7 +387,7 @@ fun WritingCanvasScreen(
 
             if (confirmReset) {
                 EinkButton(str.canvasConfirmReset, m, selected = true, fontSize = 14, minHeight = 48.dp) {
-                    controller.reset()
+                    canvasView?.resetCanvas() ?: controller.reset()
                     confirmReset = false
                     gradeResult = null
                 }

@@ -1034,4 +1034,53 @@ class RawDrawingControllerTest {
         r.stroke(120f, 120f)
         assertEquals(1, r.verifiedCalls)
     }
+
+    @Test
+    fun preOpeningWhileSuspendedKeepsSurfaceUnfrozenThenArmsInSingleEnable() {
+        val r = Rig(requireSurface = true)
+        r.c.setStroke(12f, 0xFF000000.toInt())
+        r.c.setWindowFocused(true)
+        r.c.setVisible(true)
+        r.c.setToolAllowsRaw(true)
+        r.c.setAttached(true)
+        r.c.setBounds(limit, emptyList(), 0, 100)
+        assertFalse("waits for SurfaceView surface", r.c.isOpen)
+
+        // Pre-open immediately in toPause (suspended=true) while initial page refresh settles.
+        r.c.setSuspended(true)
+        r.c.setSurfaceValid(true)
+        assertTrue("TouchHelper pre-opened immediately", r.c.isOpen)
+        assertFalse("stays paused until settle finishes", r.c.isEnabled)
+        assertEquals(listOf("open"), r.backend.log)
+
+        // After initial EPD settle completes, un-suspending enables in one call without reopening.
+        r.c.setSuspended(false)
+        assertTrue(r.c.isEnabled)
+        assertTrue(r.c.isRenderEnabled)
+        assertEquals(1, r.backend.opens)
+        assertEquals(listOf("open", "enabled=true"), r.backend.log)
+    }
+
+    @Test
+    fun holdingSuspendedAcrossResetAndChromeRefreshAvoidsRunningToPauseBounce() {
+        val r = Rig().armed()
+        r.canvasStroke()
+        r.backend.log.clear()
+
+        // Confirm-reset button opens → suspended=true flushes pending burst and pauses once.
+        r.c.setSuspended(true)
+        assertFalse(r.c.isEnabled)
+        assertEquals(1, r.flushes)
+        assertEquals(listOf("enabled=false"), r.backend.log)
+
+        // Reset + chrome refresh run while still suspended (no premature enabled=true -> hidePenLayer).
+        r.c.hidePenLayer()
+        assertEquals(listOf("enabled=false"), r.backend.log)
+
+        // After the single settle completes, raw drawing enables cleanly once.
+        r.c.setSuspended(false)
+        assertTrue(r.c.isEnabled)
+        assertTrue(r.c.isRenderEnabled)
+        assertEquals(listOf("enabled=false", "enabled=true"), r.backend.log)
+    }
 }

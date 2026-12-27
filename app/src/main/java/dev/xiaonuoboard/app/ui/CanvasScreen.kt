@@ -444,7 +444,10 @@ fun CanvasScreen(
             ) { tint -> KidIcons.SaveExport(tint) }
             if (confirmReset) {
                 EinkButton(str.canvasConfirmReset, m, selected = true, fontSize = 15, minHeight = 48.dp) {
-                    controller.reset(); confirmReset = false; celebrated = false; resetCount++
+                    canvasView?.resetCanvas() ?: controller.reset()
+                    confirmReset = false
+                    celebrated = false
+                    resetCount++
                 }
             } else {
                 EinkIconButton(m, onClick = { sizePopup = false; confirmReset = true }) { tint ->

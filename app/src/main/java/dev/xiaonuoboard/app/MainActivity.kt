@@ -100,6 +100,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         container.updater.onHostResume(this)
+        // BOOX EAC re-applies FW mode 2308 on onActivityTopResumed; clear it when FULL SDK is active.
+        window.decorView.post {
+            if (OnyxEinkBridge.sdkMode == BooxSdkMode.FULL) {
+                OnyxEinkBridge.clearAppScopeUpdate(refresh = false)
+            }
+        }
     }
 }
 

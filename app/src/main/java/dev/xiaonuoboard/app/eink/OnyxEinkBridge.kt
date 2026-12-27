@@ -167,6 +167,13 @@ object OnyxEinkBridge {
         if (mode == BooxSdkMode.OFF && inFastStroke) exitFastStroke(refresh = false)
         sdkMode = mode
         DiagLog.log(DiagLog.ONYX, "sdkMode=${mode.name}")
+        if (mode == BooxSdkMode.FULL && isBooxDevice && epdReady) {
+            // BOOX EAC ("App Optimization") defaults third-party apps into forced app-scope
+            // UI_A2_QUALITY_MODE (FW, mode 2308), upgrading every refresh to full-screen A2
+            // and stalling the first hardware pen stroke after entering a page or clearing.
+            // Clearing app-scope update switches SWEpdcManager to FW, mode -1 (matching BOOX Notes).
+            clearAppScopeUpdate(refresh = false)
+        }
     }
 
     /**
@@ -343,6 +350,23 @@ object OnyxEinkBridge {
         var ok = false
         onyx("setViewDefaultUpdateMode") { ok = OnyxSdk.setViewDefaultMode(view, mode) }
         return ok
+    }
+
+    /**
+     * Clears BOOX app-scope forced update waveform (e.g. EAC `FW, mode 2308` → `FW, mode -1`) when
+     * BOOX SDK is active, matching BOOX Official Notes' unforced EPD pipeline.
+     */
+    fun clearAppScopeUpdate(refresh: Boolean = false): Boolean {
+        if (!isAvailable) return false
+        return try {
+            val wasFast = OnyxSdk.isInAppFastMode()
+            val ok = OnyxSdk.clearAppScopeUpdate(refresh)
+            DiagLog.log(DiagLog.ONYX) { "clearAppScopeUpdate($refresh)=$ok wasAppFast=$wasFast" }
+            ok
+        } catch (t: Throwable) {
+            DiagLog.log(DiagLog.ONYX, "clearAppScopeUpdate failed: ${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
     }
 
     /** Enables or disables SurfaceFlinger posting for [view] (call with `1` on decorView / SurfaceView init). */

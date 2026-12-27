@@ -142,9 +142,14 @@ class ColoringCanvasView(
     private var pendingTransformRedraw = false
     private var lastFastBlitUptimeMs = 0L
     private var pendingArmRawAfterInteraction = false
+    private var currentSuspendRaw = false
+    private var initialArmSettling = false
+    private var deferringUnsuspend = false
     private var pendingChromeRefreshHost: View? = null
     private val flushRefresh = Runnable { flushPendingRefresh() }
-    private val armRawSurface = Runnable { armRawSurfaceNow() }
+    private val finishInitialArm = Runnable { finishInitialRawArmNow() }
+    private val commitUnsuspend = Runnable { commitUnsuspendNow() }
+    private val unsuspendFallback = Runnable { commitUnsuspendNow() }
 
     // Hardware pen trace bookkeeping (view px): the trace is NOT region-clipped and may extend past
     // the painted rect (不涂出线) or the canvas image, so its own bounds are refreshed with the burst.
@@ -384,8 +389,10 @@ class ColoringCanvasView(
      */
     fun syncToolState(tool: Tool, brush: BrushSize, color: Int, suspendRaw: Boolean) {
         val colorChanged = color != currentColor
+        val wasSuspended = currentSuspendRaw
         currentTool = tool
         currentColor = color
+        currentSuspendRaw = suspendRaw
         if (colorChanged && !penBurst.isEmpty) {
             // Even when two shades share the same BOOX hardware preview hue, flush any pending
             // burst immediately when the user switches logical crayon color (natural break).
@@ -396,8 +403,65 @@ class ColoringCanvasView(
             RawDrawingGeometry.hardwarePreviewColor(color, eraser = tool == Tool.ERASER),
             pressureSensitive = false,
         )
-        raw.setSuspended(suspendRaw)
+        if (suspendRaw) {
+            // Suspending immediately cancels any pending unsuspend settle timers.
+            removeCallbacks(unsuspendFallback)
+            removeCallbacks(commitUnsuspend)
+            deferringUnsuspend = false
+        } else if (wasSuspended && raw.isOpen && OnyxEinkBridge.isTouchHelperAvailable) {
+            // Dismissing an inline overlay (确定清空, brush size popup, grade card) always triggers
+            // Compose's LaunchedEffect(chromeKey) -> notifyChromeUiChanged right after this update.
+            // Keep TouchHelper paused until that single chrome refresh runs and settles instead of
+            // bouncing toPause -> running -> (10ms later) toPause -> running.
+            deferringUnsuspend = true
+            removeCallbacks(commitUnsuspend)
+            removeCallbacks(unsuspendFallback)
+            postDelayed(unsuspendFallback, UNSUSPEND_CHROME_COALESCE_MS)
+        }
+        syncRawSuspended()
         raw.setToolAllowsRaw(tool == Tool.CRAYON || tool == Tool.ERASER)
+    }
+
+    private fun syncRawSuspended() {
+        raw.setSuspended(currentSuspendRaw || deferringUnsuspend || initialArmSettling)
+    }
+
+    /**
+     * Clears the canvas and pushes the blank frame immediately while TouchHelper is paused,
+     * coalescing with the immediately-following toolbar update (`confirmReset = false`) so Clear
+     * executes in ONE clean pause → redraw → settle → enable cycle with zero double-GU bounce.
+     */
+    fun resetCanvas() {
+        if (!initDone) {
+            controller.reset()
+            return
+        }
+        penBurst.clear()
+        refreshes.clear()
+        removeCallbacks(flushRefresh)
+        flushScheduled = false
+        pendingTransformRedraw = false
+        OnyxEinkBridge.exitFastStroke(refresh = false)
+        controller.reset()
+        // controller.reset() marked all tiles dirty via onDirty -> syncRect; drain that queued
+        // async flush and push the cleared surface synchronously right now instead.
+        refreshes.clear()
+        removeCallbacks(flushRefresh)
+        flushScheduled = false
+        if (!surfaceValid || paintLayer.isReleased) return
+        val wasLive = raw.isOpen && raw.isEnabled && raw.isRenderEnabled
+        if (wasLive) raw.hidePenLayer()
+        val t0 = System.nanoTime()
+        if (DiagLog.enabled && !stats.active) {
+            lastFlushInfo = "refresh=NORMAL rect=FULL (reset)"
+        }
+        OnyxEinkBridge.withForcedPost(this, EinkMode.NORMAL, forceUnfreeze = raw.isOpen) { renderToSurface(null) }
+        if (DiagLog.enabled && !stats.active && lastFlushInfo != null) {
+            val info = lastFlushInfo
+            lastFlushInfo = null
+            DiagLog.log(DiagLog.DRAW) { "resetFlush $info total=${DiagLog.ms(System.nanoTime() - t0)}ms" }
+        }
+        if (wasLive) raw.schedulePenLayerResume()
     }
 
     /** Host (activity) resumed / paused. */
@@ -455,20 +519,32 @@ class ColoringCanvasView(
         // A GU waveform is now in flight: always wait the full settle time before PEN_DRAWING resumes.
         val resumeMs = OnyxEinkBridge.penResumeDelayMs
         DiagLog.log(DiagLog.DRAW) {
-            "chromeRefresh mode=NORMAL wasLive=$wasLive hadBurst=$hadBurst resumeMs=$resumeMs rawOpen=${raw.isOpen}"
+            "chromeRefresh mode=NORMAL wasLive=$wasLive hadBurst=$hadBurst deferUnsuspend=$deferringUnsuspend " +
+                "initSettling=$initialArmSettling resumeMs=$resumeMs rawOpen=${raw.isOpen}"
         }
-        if (raw.isOpen && raw.isEnabled && !raw.isRenderEnabled) {
-            raw.schedulePenLayerResume(resumeMs)
-        } else if (!raw.isOpen && surfaceValid && OnyxEinkBridge.isTouchHelperAvailable) {
-            scheduleInitialRawArm()
+        when {
+            deferringUnsuspend -> {
+                removeCallbacks(unsuspendFallback)
+                removeCallbacks(commitUnsuspend)
+                postDelayed(commitUnsuspend, resumeMs)
+            }
+            initialArmSettling -> {
+                removeCallbacks(finishInitialArm)
+                postDelayed(finishInitialArm, resumeMs)
+            }
+            raw.isOpen && raw.isEnabled && !raw.isRenderEnabled -> {
+                raw.schedulePenLayerResume(resumeMs)
+            }
+            !raw.isOpen && surfaceValid && OnyxEinkBridge.isTouchHelperAvailable -> {
+                scheduleInitialRawArm()
+            }
         }
     }
 
     /** Leaves BOOX scribble freeze immediately before popping the canvas screen (Back button). */
     fun prepareForExit(hostView: View) {
         if (!initDone || !OnyxEinkBridge.isAvailable) return
-        removeCallbacks(armRawSurface)
-        pendingArmRawAfterInteraction = false
+        cancelDeferredRawArmTimers()
         pendingChromeRefreshHost = null
         OnyxEinkBridge.exitFastStroke(refresh = false)
         raw.hidePenLayer()
@@ -537,8 +613,7 @@ class ColoringCanvasView(
     /** Releases the display tiles and TouchHelper; call once the view has left the window. */
     fun release() {
         holder.removeCallback(this)
-        removeCallbacks(armRawSurface)
-        pendingArmRawAfterInteraction = false
+        cancelDeferredRawArmTimers()
         pendingChromeRefreshHost = null
         surfaceValid = false
         surfaceRenderedOnce = false
@@ -621,11 +696,15 @@ class ColoringCanvasView(
                 lastRenderedH = height
             }
             if (raw.isOpen) {
-                raw.schedulePenLayerResume()
+                if (initialArmSettling) {
+                    removeCallbacks(finishInitialArm)
+                    postDelayed(finishInitialArm, OnyxEinkBridge.penResumeDelayMs)
+                } else {
+                    raw.schedulePenLayerResume()
+                }
             } else {
-                // Let the initial Compose top toolbar / palette frame and NORMAL EPD refresh
-                // settle before opening TouchHelper (which enters PEN_DRAWING and freezes window
-                // updates). Any early stroke during this window draws via ANIMATION_QUALITY.
+                // Pre-open TouchHelper immediately in toPause while the initial Compose toolbar /
+                // palette and NORMAL EPD refresh settle, then arm running in one fast call.
                 scheduleInitialRawArm()
             }
         } else if (!raw.isOpen) {
@@ -638,8 +717,7 @@ class ColoringCanvasView(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         DiagLog.log(DiagLog.CANVAS, "surfaceDestroyed")
-        removeCallbacks(armRawSurface)
-        pendingArmRawAfterInteraction = false
+        cancelDeferredRawArmTimers()
         pendingChromeRefreshHost = null
         surfaceValid = false
         surfaceRenderedOnce = false
@@ -651,34 +729,79 @@ class ColoringCanvasView(
         clearPendingRefresh()
     }
 
+    private fun cancelDeferredRawArmTimers() {
+        removeCallbacks(finishInitialArm)
+        removeCallbacks(commitUnsuspend)
+        removeCallbacks(unsuspendFallback)
+        initialArmSettling = false
+        deferringUnsuspend = false
+        pendingArmRawAfterInteraction = false
+    }
+
+    /**
+     * Pre-opens TouchHelper immediately in `toPause` (suspended) so the 30-70ms native reader
+     * initialization overlaps with the initial NORMAL EPD settle window (matching BOOX Notes),
+     * then switches to `running` in one ~10ms call once the initial UI/canvas refresh completes.
+     */
     private fun scheduleInitialRawArm() {
-        removeCallbacks(armRawSurface)
+        removeCallbacks(finishInitialArm)
         pendingArmRawAfterInteraction = false
         if (!OnyxEinkBridge.isTouchHelperAvailable) {
+            initialArmSettling = false
+            syncRawSuspended()
             syncRawBounds()
             raw.setSurfaceValid(true)
             return
         }
-        postDelayed(armRawSurface, OnyxEinkBridge.penResumeDelayMs)
+        initialArmSettling = true
+        syncRawSuspended()
+        syncRawBounds()
+        raw.setSurfaceValid(true)
+        postDelayed(finishInitialArm, OnyxEinkBridge.penResumeDelayMs)
     }
 
-    private fun armRawSurfaceNow() {
+    private fun finishInitialRawArmNow() {
         if (!surfaceValid || paintLayer.isReleased) return
         if (stroking || fingerVisual) {
             pendingArmRawAfterInteraction = true
             return
         }
         pendingArmRawAfterInteraction = false
+        initialArmSettling = false
         syncRawBounds()
         raw.setSurfaceValid(true)
+        syncRawSuspended()
+    }
+
+    private fun commitUnsuspendNow() {
+        removeCallbacks(unsuspendFallback)
+        removeCallbacks(commitUnsuspend)
+        if (!deferringUnsuspend) return
+        if (!surfaceValid || paintLayer.isReleased) {
+            deferringUnsuspend = false
+            syncRawSuspended()
+            return
+        }
+        if (stroking || fingerVisual) {
+            pendingArmRawAfterInteraction = true
+            return
+        }
+        pendingArmRawAfterInteraction = false
+        deferringUnsuspend = false
+        syncRawSuspended()
     }
 
     private fun maybeReschedulePendingRawArm() {
         if (!pendingArmRawAfterInteraction || stroking || fingerVisual) return
         pendingArmRawAfterInteraction = false
-        if (surfaceValid && !paintLayer.isReleased && !raw.isOpen) {
-            removeCallbacks(armRawSurface)
-            postDelayed(armRawSurface, OnyxEinkBridge.penResumeDelayMs)
+        if (!surfaceValid || paintLayer.isReleased) return
+        if (initialArmSettling) {
+            removeCallbacks(finishInitialArm)
+            postDelayed(finishInitialArm, OnyxEinkBridge.penResumeDelayMs)
+        }
+        if (deferringUnsuspend) {
+            removeCallbacks(commitUnsuspend)
+            postDelayed(commitUnsuspend, OnyxEinkBridge.penResumeDelayMs)
         }
     }
 
@@ -696,8 +819,7 @@ class ColoringCanvasView(
 
     override fun onDetachedFromWindow() {
         DiagLog.log(DiagLog.CANVAS, "detached")
-        removeCallbacks(armRawSurface)
-        pendingArmRawAfterInteraction = false
+        cancelDeferredRawArmTimers()
         pendingChromeRefreshHost = null
         viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
         raw.setAttached(false)
@@ -1425,5 +1547,7 @@ class ColoringCanvasView(
         const val NON_BOOX_FRAME_INTERVAL_MS = 16L
         /** Above 60% surface area, lock full surface instead of partial copy-back (OnyxPenDemo ratio). */
         private const val PARTIAL_REFRESH_MAX_AREA_PERCENT = 60L
+        /** Safety window for Compose `LaunchedEffect(chromeKey)` to coalesce an overlay unsuspend. */
+        private const val UNSUSPEND_CHROME_COALESCE_MS = 48L
     }
 }

@@ -94,6 +94,16 @@ internal object OnyxSdk {
         false
     }
 
+    /** Clears any BOOX app-scope forced waveform (e.g. EAC FW mode 2308 -> -1) so SurfaceView & TouchHelper run unthrottled. */
+    fun clearAppScopeUpdate(refresh: Boolean = false): Boolean = EpdController.clearAppScopeUpdate(refresh)
+
+    /** Read-only probe: true when BOOX EAC / app-scope forced fast mode (e.g. A2_QUALITY 2308) is active. */
+    fun isInAppFastMode(): Boolean = try {
+        com.onyx.android.sdk.device.Device.currentDevice().isInAppFastMode
+    } catch (_: Throwable) {
+        false
+    }
+
     fun enablePost(view: View, enable: Int) = EpdController.enablePost(view, enable)
 
     fun enablePostGlobal(enable: Int) = EpdController.enablePost(enable)
