@@ -159,8 +159,8 @@ object WritingSheetRenderer {
         target: WritingTargetMap,
         strings: AppStrings,
     ) {
-        // Soft background tint on underlay; crisp border + header badge on overlay
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFAFAF5.toInt(); style = Paint.Style.FILL }
+        // RGB_565-neutral soft background on underlay; crisp border + header badge on overlay
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF7F7F7.toInt(); style = Paint.Style.FILL }
         uCanvas.drawRoundRect(rect, 20f, 20f, bgPaint)
 
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -179,29 +179,35 @@ object WritingSheetRenderer {
         oCanvas.drawRoundRect(tagRect, 10f, 10f, tagPaint)
         oCanvas.drawText(tagText, tagRect.left + 16f, tagRect.bottom - 10f, tagTextPaint)
 
-        // Four-line guides inside demo box
-        val gLeft = rect.left + 24f
-        val gRight = rect.right - 24f
-        val capY = rect.top + 112f
-        val baseY = rect.top + 322f
-        val scale = (baseY - capY) / WritingGlyphs.BASELINE
-        val midY = capY + WritingGlyphs.X_MID * scale
-        val descY = capY + WritingGlyphs.DESC_BOTTOM * scale
-        drawFourLines(uCanvas, gLeft, gRight, capY, midY, baseY, descY)
-
         val upperGlyph = WritingGlyphs.get(card.upper)
         val lowerGlyph = if (card.hasLower) WritingGlyphs.get(card.lower) else null
 
-        val outerW = 42f
-        val borderThick = 4.5f
+        val gLeft = rect.left + 24f
+        val gRight = rect.right - 24f
+        val demoAvailW = (gRight - gLeft) - 84f
+        val heightScale = 2.02f
+        val normTotal = when {
+            upperGlyph != null && lowerGlyph != null -> upperGlyph.advance + lowerGlyph.advance + 38f
+            upperGlyph != null -> upperGlyph.advance
+            else -> 96f
+        }
+        val scale = minOf(heightScale, demoAvailW / normTotal)
+        val capY = rect.top + 108f + (heightScale - scale) * 38f
+        val midY = capY + WritingGlyphs.X_MID * scale
+        val baseY = capY + WritingGlyphs.BASELINE * scale
+        val descY = (capY + WritingGlyphs.DESC_BOTTOM * scale).coerceAtMost(rect.bottom - 18f)
+        drawFourLines(uCanvas, gLeft, gRight, capY, midY, baseY, descY)
+
+        val outerW = (20f * scale).coerceIn(30f, 42f)
+        val borderThick = 4.4f
 
         if (upperGlyph != null && lowerGlyph != null) {
-            val totalAdv = (upperGlyph.advance + lowerGlyph.advance + 42f) * scale
+            val totalAdv = normTotal * scale
             val startX = rect.centerX() - totalAdv / 2f
             drawHollowGlyph(uCanvas, oCanvas, upperGlyph, startX, capY, scale, outerW, borderThick, guided = true, showStrokeNumbers = true)
             target.addGlyphSlot(upperGlyph, startX, capY, scale, outerW, isDemo = true)
 
-            val lowerX = startX + (upperGlyph.advance + 42f) * scale
+            val lowerX = startX + (upperGlyph.advance + 38f) * scale
             drawHollowGlyph(uCanvas, oCanvas, lowerGlyph, lowerX, capY, scale, outerW * 0.90f, borderThick, guided = true, showStrokeNumbers = true)
             target.addGlyphSlot(lowerGlyph, lowerX, capY, scale, outerW * 0.90f, isDemo = true)
         } else if (upperGlyph != null) {
@@ -303,50 +309,62 @@ object WritingSheetRenderer {
     ) {
         // Row title strip above the four-line box
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 22f; color = 0xFF444444.toInt(); typeface = Typeface.DEFAULT_BOLD
+            textSize = 22f; color = 0xFF424142.toInt(); typeface = Typeface.DEFAULT_BOLD
         }
         uCanvas.drawText(leftLabel, rowRect.left + 8f, rowRect.top + 22f, labelPaint)
         if (rightLabel.isNotBlank()) {
-            val rPaint = Paint(labelPaint).apply { textAlign = Paint.Align.RIGHT; color = 0xFF666666.toInt() }
+            val rPaint = Paint(labelPaint).apply { textAlign = Paint.Align.RIGHT; color = 0xFF636563.toInt() }
             uCanvas.drawText(rightLabel, rowRect.right - 8f, rowRect.top + 22f, rPaint)
         }
 
         val box = RectF(rowRect.left, rowRect.top + 32f, rowRect.right, rowRect.bottom)
         val boxBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFCCCCCC.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.5f
+            color = 0xFFC6C7C6.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.5f
         }
         uCanvas.drawRoundRect(box, 14f, 14f, boxBorder)
 
-        // Four-line English calligraphy guides
         val gLeft = box.left + 18f
         val gRight = box.right - 18f
-        val capY = box.top + 36f
-        val baseY = box.bottom - 62f
-        val scale = (baseY - capY) / WritingGlyphs.BASELINE
-        val midY = capY + WritingGlyphs.X_MID * scale
-        val descY = (capY + WritingGlyphs.DESC_BOTTOM * scale).coerceAtMost(box.bottom - 14f)
-        drawFourLines(uCanvas, gLeft, gRight, capY, midY, baseY, descY)
-
-        val traceRight = if (hasFreeZone) box.left + box.width() * 0.60f else gRight
-        val traceLeft = gLeft + 16f
+        val divX = if (hasFreeZone) box.left + box.width() * 0.62f else gRight
+        val traceLeft = gLeft + 18f
+        val traceRight = if (hasFreeZone) divX - 20f else gRight - 18f
         val availW = (traceRight - traceLeft).coerceAtLeast(100f)
 
-        val outerW = 34f
-        val borderThick = 3.8f
-
-        // Compute horizontal placement for each item
+        // Compute scale clamped by BOTH vertical box height AND horizontal row width so even wide
+        // letters (W, M, m) and Row 3 Aa pairs never clip the box border or cross the free-write divider.
         val glyphs = items.map { WritingGlyphs.get(it.text) }
-        val totalGlyphW = glyphs.indices.sumOf { i ->
-            val adv = (glyphs[i]?.advance ?: 82f) * scale
-            adv.toDouble()
-        }.toFloat()
+        val totalNormAdv = glyphs.sumOf { (it?.advance ?: 82f).toDouble() }.toFloat().coerceAtLeast(1f)
         val pairCount = items.count { it.pairWithNext }
-        val pairGap = 14f
-        val normalGaps = max(1, items.size - 1 - pairCount)
-        val freeSpace = (availW - totalGlyphW - pairCount * pairGap).coerceAtLeast(16f)
-        val stepGap = (freeSpace / (normalGaps + 1)).coerceIn(14f, 120f)
+        val normalGaps = max(0, items.size - 1 - pairCount)
+        val pairGap = 10f
+        val minNormalGap = 22f
+        val strokePad = 36f
+        val heightScale = ((box.height() - 56f) / WritingGlyphs.DESC_BOTTOM).coerceIn(1.2f, 1.95f)
+        val widthScale = ((availW - pairCount * pairGap - normalGaps * minNormalGap - strokePad) / totalNormAdv).coerceAtLeast(0.95f)
+        val scale = minOf(heightScale, widthScale)
+
+        val outerW = (18f * scale).coerceIn(22f, 34f)
+        val borderThick = 3.6f
+
+        val totalV = WritingGlyphs.DESC_BOTTOM * scale
+        val capY = box.top + ((box.height() - totalV) / 2f).coerceAtLeast(24f)
+        val midY = capY + WritingGlyphs.X_MID * scale
+        val baseY = capY + WritingGlyphs.BASELINE * scale
+        val descY = (capY + WritingGlyphs.DESC_BOTTOM * scale).coerceAtMost(box.bottom - 12f)
+        drawFourLines(uCanvas, gLeft, gRight, capY, midY, baseY, descY)
+
+        // Distribute remaining horizontal space evenly across normalGaps so letters stay cleanly centered.
+        val innerLeft = traceLeft + outerW * 0.5f
+        val innerRight = traceRight - outerW * 0.5f
+        val innerW = (innerRight - innerLeft).coerceAtLeast(100f)
+        val totalGlyphW = totalNormAdv * scale
+        val stepGap = if (normalGaps > 0) {
+            ((innerW - totalGlyphW - pairCount * pairGap) / normalGaps).coerceIn(minNormalGap, 110f)
+        } else {
+            0f
+        }
         val usedWidth = totalGlyphW + pairCount * pairGap + normalGaps * stepGap
-        var cursorX = traceLeft + ((availW - usedWidth) / 2f).coerceAtLeast(0f)
+        var cursorX = innerLeft + ((innerW - usedWidth) / 2f).coerceAtLeast(0f)
 
         for (i in items.indices) {
             val item = items[i]
@@ -364,9 +382,8 @@ object WritingSheetRenderer {
         }
 
         if (hasFreeZone) {
-            val divX = traceRight + 10f
             val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFBBBBBB.toInt()
+                color = 0xFFA5A6A5.toInt()
                 style = Paint.Style.STROKE
                 strokeWidth = 3f
                 pathEffect = DashPathEffect(floatArrayOf(10f, 10f), 0f)
@@ -374,8 +391,8 @@ object WritingSheetRenderer {
             uCanvas.drawLine(divX, box.top + 16f, divX, box.bottom - 16f, divPaint)
 
             val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFCCCCCC.toInt()
-                textSize = 32f
+                color = 0xFFC6C7C6.toInt()
+                textSize = 30f
                 typeface = Typeface.DEFAULT_BOLD
                 textAlign = Paint.Align.CENTER
             }
@@ -387,13 +404,14 @@ object WritingSheetRenderer {
     }
 
     private fun drawFourLines(canvas: Canvas, left: Float, right: Float, capY: Float, midY: Float, baseY: Float, descY: Float) {
-        val topPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9E9E9E.toInt(); strokeWidth = 2.2f }
+        // RGB_565-neutral grays so BOOX SurfaceView renders pure neutral lines with zero color tint.
+        val topPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFA5A6A5.toInt(); strokeWidth = 2.2f }
         val midPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF888888.toInt(); strokeWidth = 2.6f
+            color = 0xFF848684.toInt(); strokeWidth = 2.4f
             pathEffect = DashPathEffect(floatArrayOf(12f, 10f), 0f)
         }
-        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF222222.toInt(); strokeWidth = 3.2f }
-        val descPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD0D0D0.toInt(); strokeWidth = 1.8f }
+        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF212121.toInt(); strokeWidth = 3.2f }
+        val descPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFC6C7C6.toInt(); strokeWidth = 1.8f }
 
         canvas.drawLine(left, capY, right, capY, topPaint)
         canvas.drawLine(left, midY, right, midY, midPaint)
@@ -461,7 +479,7 @@ object WritingSheetRenderer {
 
         if (guided) {
             val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF9E9E9E.toInt()
+                color = 0xFF848684.toInt()
                 style = Paint.Style.STROKE
                 strokeWidth = if (showStrokeNumbers) 3.2f else 2.6f
                 strokeCap = Paint.Cap.ROUND

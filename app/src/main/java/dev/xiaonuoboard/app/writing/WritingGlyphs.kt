@@ -302,7 +302,7 @@ object WritingGlyphs {
 
         // ==================== LOWERCASE a–z (school handwriting; xMid=44, base=100, desc=132) ====================
         add('a', 76f,
-            arc(36f, 72f, 24f, 28f, -10f, -360f, 30),
+            arc(36f, 72f, 24f, 28f, -55f, -360f, 30),
             line(60f, 44f, 60f, 100f),
         )
         add('b', 78f,
