@@ -642,4 +642,65 @@ object KidIcons {
             drawLine(tint, Offset(s * 0.70f, s * 0.38f), Offset(s * 0.46f, s * 0.62f), sw, StrokeCap.Round)
         }
     }
+
+    /** Chunky pencil writing on a baseline (Home Writing tab icon). */
+    @Composable
+    fun TabWriting(tint: Color, modifier: Modifier = Modifier.size(30.dp)) {
+        Canvas(modifier) {
+            val s = size.minDimension
+            val sw = s * 0.095f
+            // Writing baseline
+            drawLine(tint, Offset(s * 0.14f, s * 0.86f), Offset(s * 0.88f, s * 0.86f), sw, StrokeCap.Round)
+            // Tilted pencil
+            val pen = Path().apply {
+                moveTo(s * 0.64f, s * 0.14f)
+                lineTo(s * 0.84f, s * 0.34f)
+                lineTo(s * 0.36f, s * 0.82f)
+                lineTo(s * 0.16f, s * 0.84f)
+                lineTo(s * 0.18f, s * 0.64f)
+                close()
+            }
+            drawPath(pen, tint, style = Stroke(sw, join = StrokeJoin.Round))
+            drawLine(tint, Offset(s * 0.54f, s * 0.24f), Offset(s * 0.74f, s * 0.44f), sw)
+        }
+    }
+
+    /** Bold checkmark inside a rounded badge (auto-grading button). */
+    @Composable
+    fun GradeCheck(tint: Color, modifier: Modifier = Modifier.size(28.dp)) {
+        Canvas(modifier) {
+            val s = size.minDimension
+            val sw = s * 0.11f
+            drawCircle(tint, radius = s * 0.42f, center = Offset(s * 0.50f, s * 0.50f), style = Stroke(sw))
+            val check = Path().apply {
+                moveTo(s * 0.28f, s * 0.52f)
+                lineTo(s * 0.44f, s * 0.67f)
+                lineTo(s * 0.73f, s * 0.36f)
+            }
+            drawPath(check, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+
+    /** Outlined 5-point star for unfilled star slots on the grade card. */
+    @Composable
+    fun StarOutline(tint: Color, modifier: Modifier = Modifier.size(24.dp)) {
+        Canvas(modifier) {
+            val s = size.minDimension
+            val cx = s * 0.5f
+            val cy = s * 0.52f
+            val outer = s * 0.42f
+            val inner = s * 0.19f
+            val star = Path().apply {
+                for (i in 0 until 10) {
+                    val r = if (i % 2 == 0) outer else inner
+                    val angle = (-90.0 + i * 36.0) * PI / 180.0
+                    val x = cx + (r * cos(angle)).toFloat()
+                    val y = cy + (r * sin(angle)).toFloat()
+                    if (i == 0) moveTo(x, y) else lineTo(x, y)
+                }
+                close()
+            }
+            drawPath(star, tint, style = Stroke(s * 0.08f, join = StrokeJoin.Round))
+        }
+    }
 }

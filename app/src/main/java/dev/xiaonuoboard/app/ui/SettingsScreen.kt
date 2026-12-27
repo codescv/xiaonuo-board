@@ -52,7 +52,12 @@ import java.util.Locale
 
 /** Parent Settings (parent-locked). */
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
+fun SettingsScreen(
+    container: AppContainer,
+    modifier: Modifier = Modifier,
+    showBackButton: Boolean = true,
+    onBack: () -> Unit = {},
+) {
     val s = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val settings by container.settings.settings.collectAsState()
@@ -75,11 +80,13 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+        modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            EinkButton(s.backArrow) { persist(); onBack() }
+            if (showBackButton) {
+                EinkButton(s.backArrow) { persist(); onBack() }
+            }
             Text(s.settingsTitle, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Text(s.settingsVersionEdition(BuildConfig.VERSION_NAME), fontSize = 14.sp, color = Eink.Muted)
         }

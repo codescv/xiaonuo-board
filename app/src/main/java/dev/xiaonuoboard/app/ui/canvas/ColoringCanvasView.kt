@@ -78,6 +78,7 @@ class ColoringCanvasView(
     context: Context,
     val controller: ColoringCanvasController,
     private val lineOverlay: Bitmap?,
+    private val sheetUnderlay: Bitmap? = null,
 ) : SurfaceView(context), SurfaceHolder.Callback {
 
     private val cw = controller.width
@@ -1063,7 +1064,7 @@ class ColoringCanvasView(
      * actual locked rect (which Android may expand on a fresh buffer).
      */
     private fun renderToSurface(dirtyRect: Rect?): Boolean {
-        if (!surfaceValid || paintLayer.isReleased || lineOverlay?.isRecycled == true) return false
+        if (!surfaceValid || paintLayer.isReleased || lineOverlay?.isRecycled == true || sheetUnderlay?.isRecycled == true) return false
         val w = effectiveWidth()
         val h = effectiveHeight()
         if (w <= 0 || h <= 0) return false
@@ -1105,6 +1106,10 @@ class ColoringCanvasView(
 
             val dirtyCanvas = viewToCanvasRect(actualDirty)
             if (!dirtyCanvas.isEmpty) {
+                sheetUnderlay?.let { underlay ->
+                    srcSubRect.set(dirtyCanvas.left, dirtyCanvas.top, dirtyCanvas.right, dirtyCanvas.bottom)
+                    canvas.drawBitmap(underlay, srcSubRect, srcSubRect, linePaint)
+                }
                 if (ghostVisible) {
                     refBitmap?.takeIf { !it.isRecycled }?.let { ref ->
                         if (ref.width == cw && ref.height == ch) {

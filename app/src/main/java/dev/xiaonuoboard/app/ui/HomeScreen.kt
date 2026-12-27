@@ -3,10 +3,12 @@ package dev.xiaonuoboard.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,23 +34,24 @@ import dev.xiaonuoboard.app.update.UpdateUiState
 private const val HOME_COLUMNS = 2
 private const val HOME_ROWS = 2 // paged grid: no scrolling → no E-Ink smearing
 
+/** Parallel top-level Home tabs: Coloring/Drawing, Writing Practice, and Parent-Locked Settings. */
+enum class HomeTab { COLORING, WRITING, SETTINGS }
+
 /**
- * Home: the child's works (a "new work" card first, then every saved work), plus the entry points
- * to the reference characters and the parent-locked settings.
+ * Home Tab 1 ("涂色 / 画画"): the child's works (a "new work" card first, then every saved work),
+ * plus the entry point to Data Management. Settings lives in the 3rd bottom tab (parent-locked).
  */
 @Composable
 fun HomeScreen(
     container: AppContainer,
+    modifier: Modifier = Modifier,
     onNewWork: () -> Unit,
     onContinueColoring: (Artwork) -> Unit,
     onContinueDrawing: (Artwork) -> Unit,
     onOpenCharacters: () -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     val s = LocalAppStrings.current
     val works by container.artworks.works.collectAsState()
-    val updateState by container.updater.state.collectAsState()
-    val hasUpdate = updateState is UpdateUiState.Available || updateState is UpdateUiState.Ready
     var pageIndex by remember { mutableIntStateOf(0) }
     // null = the "new work" card, always first.
     val items: List<Artwork?> = listOf<Artwork?>(null) + works
@@ -57,30 +60,22 @@ fun HomeScreen(
     val current = pageIndex.coerceIn(0, pageCount - 1)
     val slice = items.drop(current * perPage).take(perPage)
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Header (custom vector icons only — zero emoji)
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Header (custom vector icons only — zero emoji; settings moved to bottom 3rd tab)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            KidIcons.PaletteLogo(Eink.Ink, Modifier.size(52.dp))
+            KidIcons.PaletteLogo(Eink.Ink, Modifier.size(48.dp))
             Column(Modifier.weight(1f)) {
-                Text(s.appName, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(s.homeSubtitle, fontSize = 16.sp, color = Eink.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.appName, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.homeSubtitle, fontSize = 15.sp, color = Eink.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             EinkIconTextButton(
                 s.homeCharacters,
                 leading = { tint -> KidIcons.Person(tint, Modifier.size(28.dp)) },
             ) { onOpenCharacters() }
-            EinkIconTextButton(
-                if (hasUpdate) s.homeUpdateBadge else "",
-                selected = hasUpdate,
-                leading = { tint ->
-                    if (hasUpdate) KidIcons.UpdateArrow(tint, Modifier.size(28.dp)) else KidIcons.Gear(tint, Modifier.size(30.dp))
-                },
-                trailing = { tint -> KidIcons.ParentLock(tint) },
-            ) { onOpenSettings() }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KidIcons.GalleryFrame(Eink.Ink, Modifier.size(30.dp))
-            Text(s.homeWorksTitle(works.size), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            KidIcons.GalleryFrame(Eink.Ink, Modifier.size(28.dp))
+            Text(s.homeWorksTitle(works.size), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
         }
         FixedGrid(slice, HOME_COLUMNS, HOME_ROWS, Modifier.weight(1f).fillMaxWidth()) { item, mod ->
             if (item == null) {
@@ -96,6 +91,78 @@ fun HomeScreen(
             }
         }
         Pager(current, pageCount, works.size) { pageIndex = it }
+    }
+}
+
+/** Fixed 3-tab bottom bar shared across Home's parallel tabs (Coloring/Drawing, Writing, Settings). */
+@Composable
+fun HomeBottomTabs(
+    selected: HomeTab,
+    hasUpdate: Boolean,
+    onSelect: (HomeTab) -> Unit,
+) {
+    val s = LocalAppStrings.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 4.dp)
+            .height(74.dp)
+            .background(Eink.White, Eink.Shape)
+            .border(Eink.Border, Eink.Ink, Eink.Shape)
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HomeTabItem(
+            label = s.homeTabColoring,
+            isSelected = selected == HomeTab.COLORING,
+            modifier = Modifier.weight(1f),
+            icon = { tint -> KidIcons.PaletteLogo(tint, Modifier.size(28.dp)) },
+            onClick = { onSelect(HomeTab.COLORING) },
+        )
+        HomeTabItem(
+            label = s.homeTabWriting,
+            isSelected = selected == HomeTab.WRITING,
+            modifier = Modifier.weight(1f),
+            icon = { tint -> KidIcons.TabWriting(tint, Modifier.size(28.dp)) },
+            onClick = { onSelect(HomeTab.WRITING) },
+        )
+        HomeTabItem(
+            label = if (hasUpdate) "${s.homeTabSettings} · ${s.homeUpdateBadge}" else s.homeTabSettings,
+            isSelected = selected == HomeTab.SETTINGS,
+            modifier = Modifier.weight(1f),
+            icon = { tint ->
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (hasUpdate) KidIcons.UpdateArrow(tint, Modifier.size(24.dp))
+                    else KidIcons.Gear(tint, Modifier.size(26.dp))
+                    KidIcons.ParentLock(tint, Modifier.size(18.dp))
+                }
+            },
+            onClick = { onSelect(HomeTab.SETTINGS) },
+        )
+    }
+}
+
+@Composable
+private fun HomeTabItem(
+    label: String,
+    isSelected: Boolean,
+    modifier: Modifier,
+    icon: @Composable (androidx.compose.ui.graphics.Color) -> Unit,
+    onClick: () -> Unit,
+) {
+    val fg = if (isSelected) Eink.White else Eink.Ink
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(if (isSelected) Eink.Ink else Eink.White, RoundedCornerShape(9.dp))
+            .einkClick(onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        icon(fg)
+        Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

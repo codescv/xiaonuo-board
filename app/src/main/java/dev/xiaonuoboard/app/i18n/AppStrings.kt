@@ -38,6 +38,48 @@ interface AppStrings {
     val badgeCompleted: String
     val badgeDrawing: String
 
+    // Home 3-Tab navigation & Writing Practice
+    val homeTabColoring: String
+    val homeTabWriting: String
+    val homeTabSettings: String
+    val writingTitle: String
+    val writingSubtitle: String
+    val writingPackCardsTemplate: String // %1$s = title, %2$d = count
+    val writingImportPack: String
+    val writingImportPackOkTemplate: String // %s = pack title
+    val writingImportPackFailedTemplate: String // %s = error
+    val writingFormatVector: String
+    val writingFormatPng: String
+    val writingPracticedBadge: String
+    val writingScoreBadgeTemplate: String // %d = score
+    val writingDemoBadge: String
+    val writingRowUpperTemplate: String // %s = upper
+    val writingRowLowerTemplate: String // %s = lower
+    val writingRowComboTemplate: String // %s = pair
+    val writingRowPracticeMoreTemplate: String // %s = char
+    val writingRowFreeSectionTemplate: String // %s = char
+    val writingRowGuidedHint: String
+    val writingRowMidlineHint: String
+    val writingRowFreeHint: String
+    val writingTryYourselfTemplate: String // %s = char
+    val writingGradeButton: String
+    val writingGradeTitle: String
+    val writingGradePointsTemplate: String // %d = score
+    val writingGradeNeatnessTemplate: String // %d = pct
+    val writingGradeCoverageTemplate: String // %d = pct
+    val writingGradeAttemptedTemplate: String // %1$d = attempted, %2$d = total
+    val writingGradeFreeBonus: String
+    val writingGradeEmpty: String
+    val writingGradeFeedbackExcellent: String
+    val writingGradeFeedbackGreat: String
+    val writingGradeFeedbackGoodMore: String
+    val writingGradeFeedbackStayInside: String
+    val writingGradeFeedbackFullStrokes: String
+    val writingGradeFeedbackKeepTrying: String
+    val writingContinueBtn: String
+    val writingPrevCard: String
+    val writingNextCard: String
+
     // Parent Gate Dialog
     val parentGateTitle: String
     val parentGatePromptTemplate: String // %s = "a × b = ?"
@@ -448,6 +490,21 @@ interface AppStrings {
     fun genHeard(text: String): String = String.format(language.toLocale(), genHeardTemplate, text)
     fun genHeardCharacters(names: String): String = String.format(language.toLocale(), genHeardCharactersTemplate, names)
 
+    fun writingPackCards(title: String, count: Int): String = String.format(language.toLocale(), writingPackCardsTemplate, title, count)
+    fun writingImportPackOk(title: String): String = String.format(language.toLocale(), writingImportPackOkTemplate, title)
+    fun writingImportPackFailed(msg: String?): String = String.format(language.toLocale(), writingImportPackFailedTemplate, msg.orEmpty())
+    fun writingScoreBadge(score: Int): String = String.format(language.toLocale(), writingScoreBadgeTemplate, score)
+    fun writingRowUpper(ch: String): String = String.format(language.toLocale(), writingRowUpperTemplate, ch)
+    fun writingRowLower(ch: String): String = String.format(language.toLocale(), writingRowLowerTemplate, ch)
+    fun writingRowCombo(pair: String): String = String.format(language.toLocale(), writingRowComboTemplate, pair)
+    fun writingRowPracticeMore(ch: String): String = String.format(language.toLocale(), writingRowPracticeMoreTemplate, ch)
+    fun writingRowFreeSection(ch: String): String = String.format(language.toLocale(), writingRowFreeSectionTemplate, ch)
+    fun writingTryYourself(text: String): String = String.format(language.toLocale(), writingTryYourselfTemplate, text)
+    fun writingGradePoints(score: Int): String = String.format(language.toLocale(), writingGradePointsTemplate, score)
+    fun writingGradeNeatness(pct: Int): String = String.format(language.toLocale(), writingGradeNeatnessTemplate, pct)
+    fun writingGradeCoverage(pct: Int): String = String.format(language.toLocale(), writingGradeCoverageTemplate, pct)
+    fun writingGradeAttempted(done: Int, total: Int): String = String.format(language.toLocale(), writingGradeAttemptedTemplate, done, total)
+
     /** Flattens every string entry (properties, maps, lists) into a keyed map for parity & leak tests. */
     fun allEntries(): Map<String, String> {
         val out = LinkedHashMap<String, String>()
@@ -498,6 +555,47 @@ override val language = ResolvedLanguage.ZH
     override val pagerInfoTemplate = "第 %1\$d / %2\$d 页 · 共 %3\$d 张"
     override val badgeCompleted = "已完成"
     override val badgeDrawing = "画图"
+
+    override val homeTabColoring = "涂色 / 画画"
+    override val homeTabWriting = "练习写字"
+    override val homeTabSettings = "设置"
+    override val writingTitle = "写字练习"
+    override val writingSubtitle = "选一张字卡，沿着空心字描一描吧"
+    override val writingPackCardsTemplate = "%1\$s（%2\$d 张）"
+    override val writingImportPack = "导入字帖包"
+    override val writingImportPackOkTemplate = "✓ 已导入字帖包：%s"
+    override val writingImportPackFailedTemplate = "导入字帖包失败：%s"
+    override val writingFormatVector = "矢量图"
+    override val writingFormatPng = "PNG 图"
+    override val writingPracticedBadge = "已练"
+    override val writingScoreBadgeTemplate = "%d 分"
+    override val writingDemoBadge = "笔顺示范 · 先描一遍"
+    override val writingRowUpperTemplate = "第 1 行 · 大写字母 %s"
+    override val writingRowLowerTemplate = "第 2 行 · 小写字母 %s"
+    override val writingRowComboTemplate = "第 3 行 · 大小写组合 %s + 自主临摹"
+    override val writingRowPracticeMoreTemplate = "第 2 行 · 继续描红 %s"
+    override val writingRowFreeSectionTemplate = "第 3 行 · 描红 %s + 自主临摹"
+    override val writingRowGuidedHint = "前 2 个带引导 · 后 3 个空心描红"
+    override val writingRowMidlineHint = "紧贴虚线与实线底线"
+    override val writingRowFreeHint = "右侧留空，自己试着写"
+    override val writingTryYourselfTemplate = "自己写 %s"
+    override val writingGradeButton = "批改"
+    override val writingGradeTitle = "自动批改结果"
+    override val writingGradePointsTemplate = "%d 分"
+    override val writingGradeNeatnessTemplate = "工整度（不出框）：%d%%"
+    override val writingGradeCoverageTemplate = "完整度（描全笔画）：%d%%"
+    override val writingGradeAttemptedTemplate = "已练字母：%1\$d / %2\$d 个"
+    override val writingGradeFreeBonus = "✓ 自主临摹区也有练习，加分奖励！"
+    override val writingGradeEmpty = "还没开始写哦，先沿着空心字母描几笔吧！"
+    override val writingGradeFeedbackExcellent = "太棒啦！字写得又稳又工整，满分小能手！"
+    override val writingGradeFeedbackGreat = "写得非常棒！笔画工整清晰，继续保持！"
+    override val writingGradeFeedbackGoodMore = "已经写得很工整啦！再多描几个字母就能拿更高分！"
+    override val writingGradeFeedbackStayInside = "写得很认真！慢一点沿着空心框里面写会更工整哦！"
+    override val writingGradeFeedbackFullStrokes = "很稳很整齐！把每一笔都描完整就更棒啦！"
+    override val writingGradeFeedbackKeepTrying = "加油！放慢速度沿着虚线一笔一画描，会越来越棒！"
+    override val writingContinueBtn = "继续练习"
+    override val writingPrevCard = "上一张"
+    override val writingNextCard = "下一张"
 
     override val parentGateTitle = "家长验证"
     override val parentGatePromptTemplate = "请回答：%s"
@@ -848,6 +946,47 @@ override val language = ResolvedLanguage.EN
     override val badgeCompleted = "Done"
     override val badgeDrawing = "Draw"
 
+    override val homeTabColoring = "Color & Draw"
+    override val homeTabWriting = "Writing"
+    override val homeTabSettings = "Settings"
+    override val writingTitle = "Writing Practice"
+    override val writingSubtitle = "Pick a card and trace along the hollow letters"
+    override val writingPackCardsTemplate = "%1\$s (%2\$d)"
+    override val writingImportPack = "Import Pack"
+    override val writingImportPackOkTemplate = "✓ Imported pack: %s"
+    override val writingImportPackFailedTemplate = "Pack import failed: %s"
+    override val writingFormatVector = "Vector"
+    override val writingFormatPng = "PNG"
+    override val writingPracticedBadge = "Done"
+    override val writingScoreBadgeTemplate = "%d pts"
+    override val writingDemoBadge = "Stroke Guide"
+    override val writingRowUpperTemplate = "Row 1 · Uppercase %s"
+    override val writingRowLowerTemplate = "Row 2 · Lowercase %s"
+    override val writingRowComboTemplate = "Row 3 · %s Pairs + Free Practice"
+    override val writingRowPracticeMoreTemplate = "Row 2 · Practice %s"
+    override val writingRowFreeSectionTemplate = "Row 3 · %s + Free Practice"
+    override val writingRowGuidedHint = "2 guided · 3 hollow"
+    override val writingRowMidlineHint = "Between midline and baseline"
+    override val writingRowFreeHint = "Try writing on the right"
+    override val writingTryYourselfTemplate = "Write %s"
+    override val writingGradeButton = "Grade"
+    override val writingGradeTitle = "Handwriting Score"
+    override val writingGradePointsTemplate = "%d pts"
+    override val writingGradeNeatnessTemplate = "Neatness (inside lines): %d%%"
+    override val writingGradeCoverageTemplate = "Completeness (full strokes): %d%%"
+    override val writingGradeAttemptedTemplate = "Letters traced: %1\$d / %2\$d"
+    override val writingGradeFreeBonus = "✓ Bonus points for freehand practice!"
+    override val writingGradeEmpty = "Nothing written yet — trace a few hollow letters first!"
+    override val writingGradeFeedbackExcellent = "Amazing! Super neat and steady handwriting!"
+    override val writingGradeFeedbackGreat = "Great job! Clean strokes and awesome effort!"
+    override val writingGradeFeedbackGoodMore = "Very neat so far! Trace a few more letters for an even higher score!"
+    override val writingGradeFeedbackStayInside = "Nice try! Slow down a little and stay inside the hollow lines!"
+    override val writingGradeFeedbackFullStrokes = "Super tidy! Make sure to trace every stroke all the way!"
+    override val writingGradeFeedbackKeepTrying = "Keep going! Trace slowly along the dashed guide!"
+    override val writingContinueBtn = "Keep Practicing"
+    override val writingPrevCard = "Prev"
+    override val writingNextCard = "Next"
+
     override val parentGateTitle = "Parent Verification"
     override val parentGatePromptTemplate = "Answer: %s"
     override val parentGateWrong = "Wrong answer, try a new one"
@@ -1196,6 +1335,47 @@ override val language = ResolvedLanguage.JA
     override val pagerInfoTemplate = "%1\$d / %2\$d ページ · 全 %3\$d 枚"
     override val badgeCompleted = "かんせい"
     override val badgeDrawing = "お絵かき"
+
+    override val homeTabColoring = "ぬりえ・お絵かき"
+    override val homeTabWriting = "もじ練習"
+    override val homeTabSettings = "設定"
+    override val writingTitle = "もじ練習"
+    override val writingSubtitle = "カードをえらんで、中ぬき文字をなぞってみよう"
+    override val writingPackCardsTemplate = "%1\$s（%2\$d 枚）"
+    override val writingImportPack = "パックを取込"
+    override val writingImportPackOkTemplate = "✓ パックを取り込みました：%s"
+    override val writingImportPackFailedTemplate = "パックの取り込み失敗：%s"
+    override val writingFormatVector = "ベクター"
+    override val writingFormatPng = "PNG 画像"
+    override val writingPracticedBadge = "練習済"
+    override val writingScoreBadgeTemplate = "%d 点"
+    override val writingDemoBadge = "書き順のお手本"
+    override val writingRowUpperTemplate = "1 行目 · 大文字 %s"
+    override val writingRowLowerTemplate = "2 行目 · 小文字 %s"
+    override val writingRowComboTemplate = "3 行目 · %s の組み合わせ＋自由練習"
+    override val writingRowPracticeMoreTemplate = "2 行目 · なぞり練習 %s"
+    override val writingRowFreeSectionTemplate = "3 行目 · %s ＋自由練習"
+    override val writingRowGuidedHint = "ガイド付き 2 文字・中ぬき 3 文字"
+    override val writingRowMidlineHint = "点線と下の線のあいだに書こう"
+    override val writingRowFreeHint = "右がわに自分で書いてみよう"
+    override val writingTryYourselfTemplate = "自分で %s"
+    override val writingGradeButton = "採点"
+    override val writingGradeTitle = "自動採点の結果"
+    override val writingGradePointsTemplate = "%d 点"
+    override val writingGradeNeatnessTemplate = "ていねいさ（はみ出さない）：%d%%"
+    override val writingGradeCoverageTemplate = "しっかり度（線をなぞれた）：%d%%"
+    override val writingGradeAttemptedTemplate = "なぞった文字：%1\$d / %2\$d 文字"
+    override val writingGradeFreeBonus = "✓ 自由練習のボーナス点をゲット！"
+    override val writingGradeEmpty = "まだ書かれていません。中ぬき文字をなぞってから採点してね！"
+    override val writingGradeFeedbackExcellent = "すばらしい！とてもきれいで上手に書けたね！"
+    override val writingGradeFeedbackGreat = "よくできました！せんがはっきりしていて上手だよ！"
+    override val writingGradeFeedbackGoodMore = "とてもきれい！あと何文字かなぞるともっと高得点だよ！"
+    override val writingGradeFeedbackStayInside = "よくがんばったね！ゆっくりわくの中をなぞるとなお良いよ！"
+    override val writingGradeFeedbackFullStrokes = "とてもていねい！全部のせんをさいごまでなぞってみよう！"
+    override val writingGradeFeedbackKeepTrying = "そのちょうし！点線にそってゆっくり書いてみよう！"
+    override val writingContinueBtn = "つづけて練習"
+    override val writingPrevCard = "まえの文字"
+    override val writingNextCard = "つぎの文字"
 
     override val parentGateTitle = "保護者確認"
     override val parentGatePromptTemplate = "こたえてね：%s"

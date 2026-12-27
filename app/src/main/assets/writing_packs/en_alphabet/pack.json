@@ -1,0 +1,270 @@
+{
+  "id": "en_alphabet",
+  "title": "英文字母 A–Z",
+  "subtitle": "26 个大小写英文字母 + 词图",
+  "kind": "ALPHABET",
+  "guideType": "FOUR_LINE",
+  "version": 1,
+  "cards": [
+    {
+      "id": "a",
+      "upper": "A",
+      "lower": "a",
+      "word": "Apple",
+      "subtitle": "苹果 · A is for Apple",
+      "svgAsset": "svg/a.svg",
+      "pngAsset": "png/a.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "b",
+      "upper": "B",
+      "lower": "b",
+      "word": "Ball",
+      "subtitle": "皮球 · B is for Ball",
+      "svgAsset": "svg/b.svg",
+      "pngAsset": "png/b.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "c",
+      "upper": "C",
+      "lower": "c",
+      "word": "Cat",
+      "subtitle": "小猫 · C is for Cat",
+      "svgAsset": "svg/c.svg",
+      "pngAsset": "png/c.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "d",
+      "upper": "D",
+      "lower": "d",
+      "word": "Dog",
+      "subtitle": "小狗 · D is for Dog",
+      "svgAsset": "svg/d.svg",
+      "pngAsset": "png/d.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "e",
+      "upper": "E",
+      "lower": "e",
+      "word": "Egg",
+      "subtitle": "鸡蛋 · E is for Egg",
+      "svgAsset": "svg/e.svg",
+      "pngAsset": "png/e.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "f",
+      "upper": "F",
+      "lower": "f",
+      "word": "Fish",
+      "subtitle": "小鱼 · F is for Fish",
+      "svgAsset": "svg/f.svg",
+      "pngAsset": "png/f.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "g",
+      "upper": "G",
+      "lower": "g",
+      "word": "Grape",
+      "subtitle": "葡萄 · G is for Grape",
+      "svgAsset": "svg/g.svg",
+      "pngAsset": "png/g.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "h",
+      "upper": "H",
+      "lower": "h",
+      "word": "Hat",
+      "subtitle": "帽子 · H is for Hat",
+      "svgAsset": "svg/h.svg",
+      "pngAsset": "png/h.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "i",
+      "upper": "I",
+      "lower": "i",
+      "word": "Ice Cream",
+      "subtitle": "冰淇淋 · I is for Ice Cream",
+      "svgAsset": "svg/i.svg",
+      "pngAsset": "png/i.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "j",
+      "upper": "J",
+      "lower": "j",
+      "word": "Juice",
+      "subtitle": "果汁 · J is for Juice",
+      "svgAsset": "svg/j.svg",
+      "pngAsset": "png/j.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "k",
+      "upper": "K",
+      "lower": "k",
+      "word": "Kite",
+      "subtitle": "风筝 · K is for Kite",
+      "svgAsset": "svg/k.svg",
+      "pngAsset": "png/k.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "l",
+      "upper": "L",
+      "lower": "l",
+      "word": "Lion",
+      "subtitle": "狮子 · L is for Lion",
+      "svgAsset": "svg/l.svg",
+      "pngAsset": "png/l.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "m",
+      "upper": "M",
+      "lower": "m",
+      "word": "Moon",
+      "subtitle": "月亮 · M is for Moon",
+      "svgAsset": "svg/m.svg",
+      "pngAsset": "png/m.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "n",
+      "upper": "N",
+      "lower": "n",
+      "word": "Nest",
+      "subtitle": "鸟窝 · N is for Nest",
+      "svgAsset": "svg/n.svg",
+      "pngAsset": "png/n.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "o",
+      "upper": "O",
+      "lower": "o",
+      "word": "Orange",
+      "subtitle": "橙子 · O is for Orange",
+      "svgAsset": "svg/o.svg",
+      "pngAsset": "png/o.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "p",
+      "upper": "P",
+      "lower": "p",
+      "word": "Pig",
+      "subtitle": "小猪 · P is for Pig",
+      "svgAsset": "svg/p.svg",
+      "pngAsset": "png/p.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "q",
+      "upper": "Q",
+      "lower": "q",
+      "word": "Queen",
+      "subtitle": "皇冠 · Q is for Queen",
+      "svgAsset": "svg/q.svg",
+      "pngAsset": "png/q.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "r",
+      "upper": "R",
+      "lower": "r",
+      "word": "Rainbow",
+      "subtitle": "彩虹 · R is for Rainbow",
+      "svgAsset": "svg/r.svg",
+      "pngAsset": "png/r.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "s",
+      "upper": "S",
+      "lower": "s",
+      "word": "Sun",
+      "subtitle": "太阳 · S is for Sun",
+      "svgAsset": "svg/s.svg",
+      "pngAsset": "png/s.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "t",
+      "upper": "T",
+      "lower": "t",
+      "word": "Tree",
+      "subtitle": "大树 · T is for Tree",
+      "svgAsset": "svg/t.svg",
+      "pngAsset": "png/t.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "u",
+      "upper": "U",
+      "lower": "u",
+      "word": "Umbrella",
+      "subtitle": "雨伞 · U is for Umbrella",
+      "svgAsset": "svg/u.svg",
+      "pngAsset": "png/u.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "v",
+      "upper": "V",
+      "lower": "v",
+      "word": "Van",
+      "subtitle": "小货车 · V is for Van",
+      "svgAsset": "svg/v.svg",
+      "pngAsset": "png/v.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "w",
+      "upper": "W",
+      "lower": "w",
+      "word": "Whale",
+      "subtitle": "鲸鱼 · W is for Whale",
+      "svgAsset": "svg/w.svg",
+      "pngAsset": "png/w.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "x",
+      "upper": "X",
+      "lower": "x",
+      "word": "Xylophone",
+      "subtitle": "木琴 · X is for Xylophone",
+      "svgAsset": "svg/x.svg",
+      "pngAsset": "png/x.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "y",
+      "upper": "Y",
+      "lower": "y",
+      "word": "Yo-yo",
+      "subtitle": "悠悠球 · Y is for Yo-yo",
+      "svgAsset": "svg/y.svg",
+      "pngAsset": "png/y.png",
+      "highlightPrefixLen": 1
+    },
+    {
+      "id": "z",
+      "upper": "Z",
+      "lower": "z",
+      "word": "Zebra",
+      "subtitle": "斑马 · Z is for Zebra",
+      "svgAsset": "svg/z.svg",
+      "pngAsset": "png/z.png",
+      "highlightPrefixLen": 1
+    }
+  ]
+}

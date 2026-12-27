@@ -10,6 +10,7 @@ import dev.xiaonuoboard.app.eink.BooxSdkMode
 import dev.xiaonuoboard.app.eink.EinkMode
 import dev.xiaonuoboard.app.i18n.AppI18n
 import dev.xiaonuoboard.app.i18n.AppLanguage
+import dev.xiaonuoboard.app.writing.WritingIllustrationFormat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +30,7 @@ data class AppSettings(
     val ghostUnderlay: Boolean = false,
     val updateLastCheckMs: Long = 0L,
     val agentFeedbackEmail: String = "",
+    val writingIllustrationFormat: WritingIllustrationFormat = WritingIllustrationFormat.VECTOR,
 ) {
     fun geminiConfig() = GeminiConfig(apiKey, baseUrl, model, apiMode)
 }
@@ -66,6 +68,7 @@ class SettingsStore internal constructor(
         ghostUnderlay = prefs.getBoolean(K_GHOST, false),
         updateLastCheckMs = prefs.getLong(K_UPDATE_CHECK, 0L),
         agentFeedbackEmail = (prefs.getString(K_FEEDBACK_EMAIL, "") ?: "").trim(),
+        writingIllustrationFormat = WritingIllustrationFormat.fromStorage(prefs.getString(K_WRITING_ILLUS_FMT, null)),
     )
 
     fun update(transform: (AppSettings) -> AppSettings) = synchronized(lock) {
@@ -89,6 +92,9 @@ class SettingsStore internal constructor(
         if (next.ghostUnderlay != prev.ghostUnderlay) editor.putBoolean(K_GHOST, next.ghostUnderlay)
         if (next.updateLastCheckMs != prev.updateLastCheckMs) editor.putLong(K_UPDATE_CHECK, next.updateLastCheckMs)
         if (next.agentFeedbackEmail != prev.agentFeedbackEmail) editor.putString(K_FEEDBACK_EMAIL, next.agentFeedbackEmail)
+        if (next.writingIllustrationFormat != prev.writingIllustrationFormat) {
+            editor.putString(K_WRITING_ILLUS_FMT, next.writingIllustrationFormat.storageKey)
+        }
         editor.apply()
 
         if (next.language != prev.language) AppI18n.setLanguage(next.language)
@@ -110,6 +116,7 @@ class SettingsStore internal constructor(
         const val K_GHOST = "ghost_underlay"
         const val K_UPDATE_CHECK = "update_last_check_ms"
         const val K_FEEDBACK_EMAIL = "agent_feedback_email"
+        const val K_WRITING_ILLUS_FMT = "writing_illustration_format"
     }
 }
 

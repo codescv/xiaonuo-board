@@ -10,6 +10,8 @@ import dev.xiaonuoboard.app.data.PageRepository
 import dev.xiaonuoboard.app.data.SettingsStore
 import dev.xiaonuoboard.app.eink.DiagLog
 import dev.xiaonuoboard.app.update.UpdateManager
+import dev.xiaonuoboard.app.writing.WritingPackRepository
+import dev.xiaonuoboard.app.writing.WritingProgressRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +23,8 @@ class AppContainer(context: Context) {
     val pages = PageRepository(appContext)
     val characters = CharacterRepository(appContext)
     val artworks = ArtworkRepository(appContext)
+    val writingPacks = WritingPackRepository(appContext)
+    val writingProgress = WritingProgressRepository(appContext)
     val gemini = GeminiImageClient({ settings.current.geminiConfig() })
     val aiPipeline = AiPipeline(gemini)
     val updater = UpdateManager(appContext, settings)

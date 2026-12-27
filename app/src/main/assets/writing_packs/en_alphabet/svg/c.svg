@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140">
+  <polygon points="32,58 28,20 58,38" fill="#FF9800" stroke="#111" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="108,58 112,20 82,38" fill="#FF9800" stroke="#111" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="36,52 34,30 52,42" fill="#FFCDD2"/>
+  <polygon points="104,52 106,30 88,42" fill="#FFCDD2"/>
+  <ellipse cx="70" cy="76" rx="46" ry="42" fill="#FF9800" stroke="#111" stroke-width="4.5"/>
+  <ellipse cx="70" cy="88" rx="22" ry="18" fill="#FFF3E0"/>
+  <circle cx="52" cy="70" r="5.5" fill="#111"/><circle cx="88" cy="70" r="5.5" fill="#111"/>
+  <polygon points="65,80 75,80 70,86" fill="#E52421" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M58 92 Q64 98 70 90 Q76 98 82 92" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="16" y1="74" x2="36" y2="78" stroke="#111" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="16" y1="88" x2="36" y2="86" stroke="#111" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="124" y1="74" x2="104" y2="78" stroke="#111" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="124" y1="88" x2="104" y2="86" stroke="#111" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
